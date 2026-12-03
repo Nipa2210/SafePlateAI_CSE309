@@ -75,10 +75,22 @@
       <!-- DEMO ACCOUNTS -->
       <div class="demo-login-box">
         <small><strong>⚡ Quick Demo Login (1-Click):</strong></small>
-        <div class="demo-chips">
-          <button type="button" class="btn-small btn-claim" onclick="quickLogin('nipa', '1234')">👤 Member (Nipa)</button>
-          <button type="button" class="btn-small btn-verify" onclick="quickLogin('dr.rahman', '1234')">🩺 Nutritionist</button>
-          <button type="button" class="btn-small btn-admin" onclick="quickLogin('admin', 'admin123')">🛡️ Admin</button>
+        <div style="display:flex; flex-direction:column; gap:6px; margin-top:6px;">
+          <div>
+            <small style="color:#64748b;">🏨 Hostel Circle:</small>
+            <button type="button" class="btn-small btn-claim" onclick="quickLogin('nipa', '1234')">👤 Nipa</button>
+            <button type="button" class="btn-small btn-claim" onclick="quickLogin('nupur', '1234')">👤 Nupur</button>
+          </div>
+          <div>
+            <small style="color:#64748b;">🏡 Family/Solo:</small>
+            <button type="button" class="btn-small btn-claim" onclick="quickLogin('akter', '1234')">🏠 Akter</button>
+            <button type="button" class="btn-small btn-claim" onclick="quickLogin('tanvir', '1234')">🏠 Tanvir</button>
+          </div>
+          <div>
+            <small style="color:#64748b;">🩺 Staff:</small>
+            <button type="button" class="btn-small btn-verify" onclick="quickLogin('dr.rahman', '1234')">🩺 Nutritionist</button>
+            <button type="button" class="btn-small btn-admin" onclick="quickLogin('admin', 'admin123')">🛡️ Admin</button>
+          </div>
         </div>
       </div>
     </div>
@@ -273,6 +285,10 @@
         <section id="tab-profile" class="tab-section">
           <div id="profileFormContainer" class="card"></div>
         </section>
+
+        <footer style="margin-top:24px; padding:12px; border-top:1px solid #e2e8f0; text-align:center; color:#475569; font-size:0.85rem;">
+          🥗 <strong>SafePlate AI</strong> • Multi-User Kitchen, Food Safety & Zero-Waste System (CSE309)
+        </footer>
 
       </main>
     </div>
