@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SafePlate AI — Smart Kitchen & Food Safety</title>
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+
+  <!-- LOGIN & REGISTRATION SCREEN -->
+  <div id="loginScreen" class="login-screen">
+    <div class="login-card">
+      <div class="brand-pill">🌿 Fresh • Safe • Zero-Waste</div>
+      <h1>🥗 SafePlate AI</h1>
+      <p class="card-hint">Smart Kitchen, Food Safety & Nutrition Portal</p>
+
+      <div class="auth-tabs">
+        <button type="button" id="tabBtnLogin" class="auth-tab active" onclick="switchAuthMode('login')">Sign In</button>
+        <button type="button" id="tabBtnRegister" class="auth-tab" onclick="switchAuthMode('register')">+ New Member Sign Up</button>
+      </div>
+
+      <!-- SIGN IN FORM -->
+      <form id="loginForm" class="stack-form" onsubmit="return false;">
+        <div class="field-group">
+          <label>Username</label>
+          <input type="text" id="loginUsername" placeholder="Enter username" required />
+        </div>
+        <div class="field-group">
+          <label>Password</label>
+          <input type="password" id="loginPassword" placeholder="Enter password" required />
+        </div>
+        <p id="loginError" class="error-msg" style="display:none;"></p>
+        <button type="submit" class="btn-primary" style="width:100%;">Sign In to Workspace →</button>
+      </form>
+
+      <!-- NEW MEMBER REGISTRATION FORM -->
+      <form id="registerForm" class="stack-form" style="display:none;" onsubmit="return false;">
+        <div class="field-group">
+          <label>Your Name</label>
+          <input type="text" id="regName" placeholder="e.g., Ayesha" required />
+        </div>
+        <div class="inline-form">
+          <div class="field-group" style="flex:1;">
+            <label>Username</label>
+            <input type="text" id="regUsername" placeholder="e.g., ayesha" required />
+          </div>
+          <div class="field-group" style="flex:1;">
+            <label>Password</label>
+            <input type="password" id="regPassword" placeholder="Min 4 chars" required />
+          </div>
+        </div>
+        <div class="field-group">
+          <label>Living & Kitchen Setup</label>
+          <select id="regLiving">
+            <option value="Hostel / Shared Flat">Hostel / Shared Flat</option>
+            <option value="Family Kitchen">Family Kitchen</option>
+            <option value="Solo + Building Neighbors">Solo + Building Neighbors</option>
+          </select>
+        </div>
+        <div class="inline-form">
+          <div class="field-group" style="flex:1;">
+            <label>Allergy Alert</label>
+            <input type="text" id="regAllergy" placeholder="e.g., Milk, Peanuts, or None" value="None" />
+          </div>
+          <div class="field-group" style="flex:1;">
+            <label>Invite Code (Optional)</label>
+            <input type="text" id="regInviteCode" placeholder="e.g., SP-304H" />
+          </div>
+        </div>
+        <p id="regError" class="error-msg" style="display:none;"></p>
+        <button type="submit" class="btn-primary" style="width:100%;">Create Account & Enter 🎉</button>
+      </form>
+
+      <!-- DEMO ACCOUNTS -->
+      <div class="demo-login-box">
+        <small><strong>⚡ Quick Demo Login (1-Click):</strong></small>
+        <div class="demo-chips">
+          <button type="button" class="btn-small btn-claim" onclick="quickLogin('nipa', '1234')">👤 Member (Nipa)</button>
+          <button type="button" class="btn-small btn-verify" onclick="quickLogin('dr.rahman', '1234')">🩺 Nutritionist</button>
+          <button type="button" class="btn-small btn-admin" onclick="quickLogin('admin', 'admin123')">🛡️ Admin</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MAIN APP SHELL -->
+  <div id="appShell" style="display:none;">
+    <header class="topbar">
+      <div class="brand">
+        <h2>🥗 SafePlate AI</h2>
+        <span id="roleBadge" class="role-pill"></span>
+      </div>
+      <div class="topbar-right">
+        <span id="userMeta" class="user-meta"></span>
+        <button type="button" class="btn-small btn-danger" onclick="logout()">🚪 Logout</button>
+      </div>
+    </header>
+
+    <div class="app-layout">
+      <aside class="sidebar">
+        <button type="button" class="nav-item" data-tab="dashboard" data-roles="member,nutritionist,admin" onclick="showTab('dashboard', this)">📊 Dashboard</button>
+        <button type="button" class="nav-item" data-tab="kitchen" data-roles="member" onclick="showTab('kitchen', this)">🧊 My Kitchen & Surplus</button>
+        <button type="button" class="nav-item" data-tab="planner" data-roles="member" onclick="showTab('planner', this)">🤖 AI Meal Planner</button>
+        <button type="button" class="nav-item" data-tab="scanner" data-roles="member" onclick="showTab('scanner', this)">🔍 Label & Safety</button>
+        <button type="button" class="nav-item" data-tab="shopping" data-roles="member" onclick="showTab('shopping', this)">🛒 Group Shopping</button>
+        <button type="button" class="nav-item" data-tab="audit" data-roles="nutritionist" onclick="showTab('audit', this)">🩺 Meal Audit Queue</button>
+        <button type="button" class="nav-item" data-tab="advisories" data-roles="nutritionist" onclick="showTab('advisories', this)">📢 Safety Advisories</button>
+        <button type="button" class="nav-item" data-tab="verified" data-roles="member,nutritionist,admin" onclick="showTab('verified', this)">✔ Verified Meals</button>
+        <button type="button" class="nav-item" data-tab="admin" data-roles="admin" onclick="showTab('admin', this)">🛡️ Admin Panel</button>
+        <button type="button" class="nav-item" data-tab="profile" data-roles="member,nutritionist" onclick="showTab('profile', this)">⚙️ Profile & Circle</button>
+      </aside>
+
+      <main class="main-content">
+
+        <!-- 1. ROLE-SPECIFIC DASHBOARD -->
+        <section id="tab-dashboard" class="tab-section">
+          <div id="dashboardContent"></div>
+        </section>
+
+        <!-- 2. MY KITCHEN & SURPLUS -->
+        <section id="tab-kitchen" class="tab-section">
+          <div class="section-header">
+            <h2 id="kitchenGreeting">My Kitchen</h2>
+            <span id="expiryAlertPill" class="badge badge-first">⚠️ 0 expiring soon</span>
+          </div>
+
+          <div class="card accent-card-green">
+            <h3>➕ Add Ingredient to Fridge</h3>
+            <form id="addInventoryForm" class="inline-form" style="margin-top:8px;">
+              <input type="text" id="itemName" placeholder="Item (e.g., Milk, Spinach)" required />
+              <input type="text" id="itemQty" placeholder="Qty (e.g., 1L, 500g)" required />
+              <input type="number" id="itemDays" placeholder="Days left" min="0" required />
+              <button type="submit" class="btn-primary">Add Item</button>
+            </form>
+          </div>
+
+          <div class="split-grid">
+            <div class="card">
+              <h3>🧊 My Fridge</h3>
+              <div id="myFridgeList"></div>
+            </div>
+            <div class="card accent-card-blue">
+              <h3 id="surplusBoardTitle">🤝 Shared Surplus Board</h3>
+              <p id="surplusHint" class="card-hint"></p>
+              <div id="groupSurplusList"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 3. AI MEAL PLANNER -->
+        <section id="tab-planner" class="tab-section">
+          <h2>🤖 AI Meal Planner</h2>
+          <div class="card accent-card-green" style="margin:12px 0 18px;">
+            <form id="mealPlannerForm" class="inline-form">
+              <input type="text" id="mealIngredients" placeholder="Ingredients (e.g., Egg, Spinach, Milk)" required />
+              <input type="number" id="mealBudget" placeholder="Max Budget (Tk)" value="150" required />
+              <input type="number" id="mealTime" placeholder="Max Time (mins)" value="25" required />
+              <select id="mealPref">
+                <option value="Balanced">Balanced</option>
+                <option value="High-Protein">High-Protein</option>
+                <option value="Vegetarian">Vegetarian</option>
+              </select>
+              <button type="submit" class="btn-primary">✨ Generate Plan</button>
+            </form>
+          </div>
+          <div id="mealPlansList"></div>
+        </section>
+
+        <!-- 4. LABEL SCANNER & SAFETY -->
+        <section id="tab-scanner" class="tab-section">
+          <h2>🔍 Packaged Food Label & Safety Check</h2>
+          <div class="split-grid" style="margin-top:12px;">
+            <div class="card accent-card-amber">
+              <h3>Check Nutrition Label (per 100g)</h3>
+              <form id="labelCheckForm" class="stack-form" style="margin-top:8px;">
+                <input type="text" id="prodName" placeholder="Product Name (e.g., Biscuit)" required />
+                <input type="number" step="0.1" id="prodSugar" placeholder="Sugar (g)" required />
+                <input type="number" step="0.1" id="prodSalt" placeholder="Salt (g)" required />
+                <input type="text" id="prodAllergens" placeholder="Allergens (e.g., Milk, Wheat)" />
+                <button type="submit" class="btn-primary">Analyze Label</button>
+              </form>
+              <div id="labelResultBox" style="margin-top:12px;"></div>
+            </div>
+            <div class="card accent-card-blue">
+              <h3>🩺 Verified Food Safety Advisories</h3>
+              <div id="memberAdvisoriesList"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 5. GROUP SHOPPING -->
+        <section id="tab-shopping" class="tab-section">
+          <h2>🛒 Group Shopping & Bill Split</h2>
+          <div class="card accent-card-green" style="margin:12px 0;">
+            <form id="addShoppingForm" class="inline-form">
+              <input type="text" id="shopItem" placeholder="Item to buy" required />
+              <input type="number" id="shopPrice" placeholder="Est. Price (Tk)" required />
+              <button type="submit" class="btn-primary">+ Add to List</button>
+            </form>
+          </div>
+          <div class="card">
+            <table class="data-table">
+              <thead>
+                <tr><th>Item</th><th>Added By</th><th>Est. Cost</th><th>Status</th></tr>
+              </thead>
+              <tbody id="shoppingTableBody"></tbody>
+            </table>
+            <div id="shoppingSplitBox" class="split-summary"></div>
+          </div>
+        </section>
+
+        <!-- 6. NUTRITIONIST AUDIT QUEUE -->
+        <section id="tab-audit" class="tab-section">
+          <h2>🩺 Pending Meal Audit Queue</h2>
+          <p class="card-hint">Review AI-generated meal plans for hygiene, safety, and nutrition balance.</p>
+          <div id="auditQueueList" style="margin-top:12px;"></div>
+        </section>
+
+        <!-- 7. NUTRITIONIST ADVISORIES -->
+        <section id="tab-advisories" class="tab-section">
+          <h2>📢 Publish Food Safety Advisory</h2>
+          <div class="card accent-card-blue" style="margin:12px 0;">
+            <form id="publishAdvisoryForm" class="stack-form">
+              <input type="text" id="advFood" placeholder="Food Item (e.g., Cooked Rice, Raw Chicken)" required />
+              <input type="text" id="advRule" placeholder="Safety Rule / Storage Tip" required />
+              <button type="submit" class="btn-primary" style="background:#0284c7;">Publish Advisory</button>
+            </form>
+          </div>
+          <div id="nutritionistAdvisoriesList"></div>
+        </section>
+
+        <!-- 8. VERIFIED MEALS DIRECTORY -->
+        <section id="tab-verified" class="tab-section">
+          <h2>✔ Nutritionist-Verified Meal Directory</h2>
+          <p class="card-hint">Safe, balanced meals approved by licensed nutritionists and reviewed by the community.</p>
+          <div id="verifiedDirList" style="margin-top:12px;"></div>
+        </section>
+
+        <!-- 9. ADMIN PANEL -->
+        <section id="tab-admin" class="tab-section">
+          <h2>🛡️ System Administration</h2>
+          <p class="card-hint">Manage registered users and kitchen circles across the platform.</p>
+
+          <div class="split-grid" style="margin-top:14px;">
+            <div class="card accent-card-purple">
+              <h3>👥 Registered Users</h3>
+              <div id="adminUsersList" style="margin-top:10px;"></div>
+            </div>
+            <div class="card accent-card-blue">
+              <h3>🏠 Active Kitchen Circles</h3>
+              <div id="adminGroupsList" style="margin-top:10px;"></div>
+            </div>
+          </div>
+
+          <div class="card accent-card-purple" style="margin-top:16px;">
+            <h3>➕ Create New User Account</h3>
+            <form id="adminAddUserForm" class="inline-form" style="margin-top:10px;">
+              <input type="text" id="newUName" placeholder="Full Name" required />
+              <input type="text" id="newUUsername" placeholder="Username" required />
+              <input type="password" id="newUPassword" placeholder="Password" required />
+              <select id="newURole">
+                <option value="member">Member (Kitchen User)</option>
+                <option value="nutritionist">Nutritionist</option>
+                <option value="admin">System Admin</option>
+              </select>
+              <button type="submit" class="btn-primary" style="background:#6d28d9;">Create Account</button>
+            </form>
+          </div>
+        </section>
+
+        <!-- 10. PROFILE & CIRCLE SETTINGS -->
+        <section id="tab-profile" class="tab-section">
+          <div id="profileFormContainer" class="card"></div>
+        </section>
+
+      </main>
+    </div>
+  </div>
+
+  <script src="./data.js"></script>
+  <script src="./app.js"></script>
+</body>
+</html>
