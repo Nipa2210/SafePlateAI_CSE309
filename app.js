@@ -1,0 +1,1025 @@
+let currentUserKey = sessionStorage.getItem("safeplate_active_user") || null;
+
+// Ensure default groups exist
+if (!appState.groups) {
+  appState.groups = [
+    { code: "SP-304H", name: "Hall-2 Room 304", type: "Hostel / Shared Flat" },
+    { code: "SP-992F", name: "Akter Family Kitchen", type: "Family Kitchen" },
+    { code: "SP-410B", name: "Banani Apt Building C", type: "Solo + Building Neighbors" }
+  ];
+}
+
+// Ensure login credentials & Admin account exist
+function ensureAuthAccounts() {
+  const defaults = {
+    member1: { username: "nipa", password: "1234" },
+    member2: { username: "nupur", password: "1234" },
+    family1: { username: "akter", password: "1234" },
+    solo1: { username: "tanvir", password: "1234" },
+    nutritionist: { username: "dr.rahman", password: "1234" }
+  };
+
+  Object.keys(defaults).forEach(key => {
+    if (appState.users[key]) {
+      if (!appState.users[key].username) appState.users[key].username = defaults[key].username;
+      if (!appState.users[key].password) appState.users[key].password = defaults[key].password;
+    }
+  });
+
+  if (!appState.users.admin1) {
+    appState.users.admin1 = {
+      name: "System Admin",
+      username: "admin",
+      password: "admin123",
+      roleType: "admin",
+      group: "Platform Wide",
+      livingType: "Administrator",
+      allergy: "None"
+    };
+  }
+  saveState();
+}
+ensureAuthAccounts();
+
+// --- SWITCH BETWEEN SIGN IN & NEW MEMBER REGISTRATION ---
+function switchAuthMode(mode) {
+  const loginForm = document.getElementById("loginForm");
+  const regForm = document.getElementById("registerForm");
+  const tabLogin = document.getElementById("tabBtnLogin");
+  const tabReg = document.getElementById("tabBtnRegister");
+
+  if (mode === "register") {
+    loginForm.style.display = "none";
+    regForm.style.display = "flex";
+    tabLogin.classList.remove("active");
+    tabReg.classList.add("active");
+  } else {
+    regForm.style.display = "none";
+    loginForm.style.display = "flex";
+    tabReg.classList.remove("active");
+    tabLogin.classList.add("active");
+  }
+}
+
+// --- SIGN IN HANDLER ---
+document.getElementById("loginForm").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const u = document.getElementById("loginUsername").value.trim().toLowerCase();
+  const p = document.getElementById("loginPassword").value;
+  const errEl = document.getElementById("loginError");
+
+  const matchedKey = Object.keys(appState.users).find(
+    k => appState.users[k].username.toLowerCase() === u && appState.users[k].password === p
+  );
+
+  if (!matchedKey) {
+    errEl.textContent = "Invalid username or password. Try nipa / 1234, dr.rahman / 1234, or admin / admin123.";
+    errEl.style.display = "block";
+    return;
+  }
+
+  errEl.style.display = "none";
+  currentUserKey = matchedKey;
+  sessionStorage.setItem("safeplate_active_user", currentUserKey);
+  document.getElementById("loginScreen").style.display = "none";
+  document.getElementById("appShell").style.display = "block";
+  initUserSession();
+});
+
+// --- NEW MEMBER SELF-REGISTRATION ---
+document.getElementById("registerForm").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const name = document.getElementById("regName").value.trim();
+  const username = document.getElementById("regUsername").value.trim().toLowerCase();
+  const password = document.getElementById("regPassword").value;
+  const livingType = document.getElementById("regLiving").value;
+  const allergy = document.getElementById("regAllergy").value.trim() || "None";
+  const inviteCode = document.getElementById("regInviteCode").value.trim().toUpperCase();
+  const errEl = document.getElementById("regError");
+
+  const exists = Object.values(appState.users).some(u => u.username.toLowerCase() === username);
+  if (exists) {
+    errEl.textContent = "That username is already taken. Please choose another.";
+    errEl.style.display = "block";
+    return;
+  }
+
+  let assignedGroup = `${name}'s Personal Kitchen`;
+  let finalLiving = livingType;
+  if (inviteCode) {
+    const foundGroup = appState.groups.find(g => g.code === inviteCode);
+    if (!foundGroup) {
+      errEl.textContent = "Invalid Invite Code. Leave blank or try SP-304H, SP-992F, or SP-410B.";
+      errEl.style.display = "block";
+      return;
+    }
+    assignedGroup = foundGroup.name;
+    finalLiving = foundGroup.type;
+  }
+
+  errEl.style.display = "none";
+  const newKey = "member_" + Date.now();
+  appState.users[newKey] = {
+    name,
+    username,
+    password,
+    roleType: "member",
+    livingType: finalLiving,
+    group: assignedGroup,
+    allergy
+  };
+
+  saveState();
+  e.target.reset();
+  currentUserKey = newKey;
+  sessionStorage.setItem("safeplate_active_user", currentUserKey);
+  document.getElementById("loginScreen").style.display = "none";
+  document.getElementById("appShell").style.display = "block";
+  initUserSession();
+  alert(`Welcome to SafePlate AI, ${name}! Your account is ready.`);
+});
+
+function quickLogin(username, password) {
+  switchAuthMode("login");
+  document.getElementById("loginUsername").value = username;
+  document.getElementById("loginPassword").value = password;
+  document.getElementById("loginForm").dispatchEvent(new Event("submit"));
+}
+
+function logout() {
+  currentUserKey = null;
+  sessionStorage.removeItem("safeplate_active_user");
+  document.getElementById("appShell").style.display = "none";
+  document.getElementById("loginScreen").style.display = "flex";
+  document.getElementById("loginForm").reset();
+}
+
+function initUserSession() {
+  const user = appState.users[currentUserKey];
+  if (!user) return;
+
+  document.body.className = `theme-${user.roleType}`;
+  document.getElementById("roleBadge").textContent =
+    user.roleType === "admin"
+      ? "🛡️ System Admin"
+      : user.roleType === "nutritionist"
+      ? "🩺 Nutritionist Portal"
+      : `🏠 ${user.livingType}`;
+
+  document.getElementById("userMeta").textContent =
+    user.roleType === "admin"
+      ? `Full Platform Control • ${Object.keys(appState.users).length} Users`
+      : user.roleType === "nutritionist"
+      ? `${user.specialty || "Clinical Nutrition"} • ID: ${user.licenseId || "N/A"}`
+      : `Circle: ${user.group} | Allergy: ${user.allergy}`;
+
+  applyRoleAccess();
+  renderAll();
+}
+
+function applyRoleAccess() {
+  const user = appState.users[currentUserKey];
+  const buttons = document.querySelectorAll(".nav-item");
+  let firstAllowed = null;
+
+  buttons.forEach(btn => {
+    const allowed = btn.getAttribute("data-roles").split(",");
+    if (allowed.includes(user.roleType)) {
+      btn.style.display = "block";
+      if (!firstAllowed) firstAllowed = btn;
+    } else {
+      btn.style.display = "none";
+      btn.classList.remove("active");
+    }
+  });
+
+  if (firstAllowed) {
+    showTab(firstAllowed.getAttribute("data-tab"), firstAllowed);
+  }
+}
+
+function showTab(tabName, clickedBtn) {
+  document.querySelectorAll(".tab-section").forEach(s => s.classList.remove("active"));
+  document.querySelectorAll(".nav-item").forEach(b => b.classList.remove("active"));
+  document.getElementById(`tab-${tabName}`).classList.add("active");
+  if (clickedBtn) clickedBtn.classList.add("active");
+}
+
+// --- 1. KITCHEN & SURPLUS ---
+document.getElementById("addInventoryForm").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const user = appState.users[currentUserKey];
+  appState.inventory.push({
+    id: Date.now(),
+    name: document.getElementById("itemName").value,
+    qty: document.getElementById("itemQty").value,
+    owner: user.name,
+    group: user.group,
+    daysLeft: parseInt(document.getElementById("itemDays").value),
+    status: "private",
+    claimedBy: null
+  });
+  saveState();
+  e.target.reset();
+  renderAll();
+});
+
+function shareMyItem(id) {
+  const item = appState.inventory.find(i => i.id === id);
+  if (item) item.status = "available";
+  saveState();
+  renderAll();
+}
+
+function unshareMyItem(id) {
+  const item = appState.inventory.find(i => i.id === id);
+  if (item) { item.status = "private"; item.claimedBy = null; }
+  saveState();
+  renderAll();
+}
+
+function claimSurplusItem(id) {
+  const user = appState.users[currentUserKey];
+  const item = appState.inventory.find(i => i.id === id);
+  if (item && item.status === "available") {
+    item.status = "claimed";
+    item.claimedBy = user.name;
+  }
+  saveState();
+  renderAll();
+}
+
+function cancelOrReleaseClaim(id) {
+  const item = appState.inventory.find(i => i.id === id);
+  if (item && item.status === "claimed") {
+    item.status = "available";
+    item.claimedBy = null;
+  }
+  saveState();
+  renderAll();
+}
+
+function markItemTaken(id) {
+  const item = appState.inventory.find(i => i.id === id);
+  if (item) item.status = "taken";
+  saveState();
+  renderAll();
+}
+
+function deleteMyItem(id) {
+  appState.inventory = appState.inventory.filter(i => i.id !== id);
+  saveState();
+  renderAll();
+}
+
+function renderInventory() {
+  const user = appState.users[currentUserKey];
+  const myList = document.getElementById("myFridgeList");
+  const surplusList = document.getElementById("groupSurplusList");
+  myList.innerHTML = "";
+  surplusList.innerHTML = "";
+
+  document.getElementById("kitchenGreeting").textContent = `${user.name}'s Kitchen (${user.group})`;
+
+  if (user.livingType === "Family Kitchen") {
+    document.getElementById("surplusBoardTitle").textContent = "🏡 Family Kitchen Shared Items";
+    document.getElementById("surplusHint").textContent = "Ingredients tagged by family members to cook first.";
+  } else if (user.livingType === "Solo + Building Neighbors") {
+    document.getElementById("surplusBoardTitle").textContent = `🏢 Building Neighbors Surplus (${user.group})`;
+    document.getElementById("surplusHint").textContent = "Extra groceries shared by verified neighbors in your building.";
+  } else {
+    document.getElementById("surplusBoardTitle").textContent = "🤝 Roommate Surplus Board";
+    document.getElementById("surplusHint").textContent = "Claim roommates' expiring items, or cancel claim if plans change.";
+  }
+
+  const myItems = appState.inventory.filter(i => i.owner === user.name && i.status !== "taken");
+  const circleSurplus = appState.inventory.filter(
+    i => i.group === user.group && i.owner !== user.name && (i.status === "available" || i.status === "claimed")
+  );
+  const takenHistory = appState.inventory.filter(i => i.group === user.group && i.status === "taken");
+
+  const expiringCount = myItems.filter(i => i.daysLeft <= 2).length;
+  document.getElementById("expiryAlertPill").textContent = `⚠️ ${expiringCount} expiring soon`;
+
+  if (myItems.length === 0) {
+    myList.innerHTML = `<p class="card-hint">No active items in your fridge.</p>`;
+  } else {
+    myItems.forEach(item => {
+      const expiryBadge = item.daysLeft <= 1
+        ? `<span class="badge badge-first">Use First (${item.daysLeft}d)</span>`
+        : item.daysLeft <= 3
+        ? `<span class="badge badge-soon">Use Soon (${item.daysLeft}d)</span>`
+        : `<span class="badge badge-ok">OK (${item.daysLeft}d)</span>`;
+
+      let statusTag = "";
+      let buttonsHTML = "";
+
+      if (item.status === "private") {
+        buttonsHTML = `
+          <button type="button" class="btn-small btn-share" onclick="shareMyItem(${item.id})">Share Surplus</button>
+          <button type="button" class="btn-small btn-danger" onclick="deleteMyItem(${item.id})">✕</button>
+        `;
+      } else if (item.status === "available") {
+        statusTag = `<span class="badge badge-soon">Shared (Unclaimed)</span>`;
+        buttonsHTML = `
+          <button type="button" class="btn-small btn-undo" onclick="unshareMyItem(${item.id})">Unshare</button>
+          <button type="button" class="btn-small btn-danger" onclick="deleteMyItem(${item.id})">✕</button>
+        `;
+      } else if (item.status === "claimed") {
+        statusTag = `<span class="badge badge-reserved">Reserved by ${item.claimedBy}</span>`;
+        buttonsHTML = `
+          <button type="button" class="btn-small btn-taken" onclick="markItemTaken(${item.id})">✔ Confirm Taken</button>
+          <button type="button" class="btn-small btn-undo" onclick="cancelOrReleaseClaim(${item.id})">Release</button>
+        `;
+      }
+
+      myList.innerHTML += `
+        <div class="item-row">
+          <div>
+            <strong>${item.name}</strong> (${item.qty})<br/>
+            <div style="margin-top:4px;display:flex;gap:5px;flex-wrap:wrap;">${expiryBadge} ${statusTag}</div>
+          </div>
+          <div class="action-group">${buttonsHTML}</div>
+        </div>
+      `;
+    });
+  }
+
+  if (circleSurplus.length === 0) {
+    surplusList.innerHTML = `<p class="card-hint">No active surplus shared in ${user.group} right now.</p>`;
+  } else {
+    circleSurplus.forEach(item => {
+      let actionHTML = "";
+      if (item.status === "available") {
+        actionHTML = `<button type="button" class="btn-small btn-claim" onclick="claimSurplusItem(${item.id})">Claim Item</button>`;
+      } else if (item.status === "claimed" && item.claimedBy === user.name) {
+        actionHTML = `
+          <button type="button" class="btn-small btn-taken" onclick="markItemTaken(${item.id})">✔ Picked Up</button>
+          <button type="button" class="btn-small btn-undo" onclick="cancelOrReleaseClaim(${item.id})">Cancel Claim</button>
+        `;
+      } else {
+        actionHTML = `<span class="badge badge-reserved">Reserved by ${item.claimedBy}</span>`;
+      }
+
+      surplusList.innerHTML += `
+        <div class="item-row">
+          <div>
+            <strong>${item.name}</strong> (${item.qty})<br/>
+            <small style="color:#4b5563;">From <strong>${item.owner}</strong> • Expires in ${item.daysLeft}d</small>
+          </div>
+          <div class="action-group">${actionHTML}</div>
+        </div>
+      `;
+    });
+  }
+
+  if (takenHistory.length > 0) {
+    surplusList.innerHTML += `<div style="margin-top:10px;border-top:1px dashed #ccc;padding-top:8px;">
+      <small style="color:#6b7280;"><strong>Completed Pickups (Saved from Waste):</strong></small>
+      ${takenHistory.map(t => `<div style="font-size:0.8rem;color:#15803d;">✔ ${t.name} (${t.qty}) — shared by ${t.owner}, taken by ${t.claimedBy}</div>`).join("")}
+    </div>`;
+  }
+}
+
+// --- 2. AI MEAL PLANNER + REVIEWS + DELETE ---
+document.getElementById("mealPlannerForm").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const user = appState.users[currentUserKey];
+  const rawInput = document.getElementById("mealIngredients").value;
+  const maxBudget = parseInt(document.getElementById("mealBudget").value);
+  const maxTime = parseInt(document.getElementById("mealTime").value);
+  const pref = document.getElementById("mealPref").value;
+
+  const enteredList = rawInput.split(",").map(s => s.trim()).filter(Boolean);
+  const mainItem = enteredList[0] || "Egg";
+  const secondItem = enteredList[1] || "Spinach";
+
+  const availableInFridge = appState.inventory
+    .filter(i => i.status !== "taken" && (i.owner === user.name || i.claimedBy === user.name))
+    .map(i => i.name.toLowerCase());
+
+  const haveItems = [];
+  const missingItems = [];
+  enteredList.forEach(ing => {
+    const found = availableInFridge.some(f => f.includes(ing.toLowerCase()) || ing.toLowerCase().includes(f));
+    if (found) haveItems.push(ing);
+    else missingItems.push(ing);
+  });
+
+  const estCost = Math.min(maxBudget, Math.max(65, Math.round(maxBudget * 0.75)));
+  const estTime = Math.min(maxTime, 20);
+
+  const dishes = pref === "Vegetarian"
+    ? `1) ${mainItem} & ${secondItem} Bhaji + 2 Ruti  |  2) Masoor Dal & Steamed Rice`
+    : `1) Quick ${mainItem} & ${secondItem} Curry + Rice  |  2) Boiled Egg & Cucumber Salad`;
+
+  const steps = [
+    `Prep (5 mins): Wash and chop ${mainItem} and ${secondItem} into bite-sized pieces.`,
+    `Cook (${estTime - 5} mins): Sauté garlic, onion, and turmeric in 1.5 tsp oil; add ${mainItem} and cook thoroughly on medium heat.`,
+    `Serve Balanced Plate: Pair 1/2 plate vegetables, 1/4 protein (${mainItem}), and 1/4 rice or 2 whole-wheat ruti.`
+  ];
+
+  appState.mealPlans.unshift({
+    id: Date.now(),
+    author: user.name,
+    group: user.group,
+    pref,
+    budget: estCost,
+    time: estTime,
+    dishes,
+    steps,
+    haveItems,
+    missingItems,
+    calories: pref === "High-Protein" ? 780 : 640,
+    ingredientsRaw: rawInput,
+    aiSafetyTip: `Cook ${mainItem} to safe internal temperature (>74°C); refrigerate leftovers within 1 hour.`,
+    status: "pending",
+    nutritionistNote: "",
+    verifiedBy: null,
+    reviews: []
+  });
+
+  saveState();
+  renderAll();
+});
+
+function deleteMealPlan(id) {
+  if (!confirm("Delete this meal plan?")) return;
+  appState.mealPlans = appState.mealPlans.filter(p => p.id !== id);
+  saveState();
+  renderAll();
+}
+
+function addMissingToShopping(planId) {
+  const user = appState.users[currentUserKey];
+  const plan = appState.mealPlans.find(p => p.id === planId);
+  if (!plan || !plan.missingItems || plan.missingItems.length === 0) return;
+
+  plan.missingItems.forEach(item => {
+    appState.shoppingList.push({
+      id: Date.now() + Math.random(),
+      item: `${item} (for ${plan.author}'s meal)`,
+      addedBy: user.name,
+      group: user.group,
+      price: 60,
+      bought: false
+    });
+  });
+
+  plan.missingItems = [];
+  saveState();
+  renderAll();
+  alert("Missing ingredients added to your Group Shopping List!");
+}
+
+function verifyMealPlan(id) {
+  const note = document.getElementById(`note-${id}`).value || "Verified safe, hygienic, and balanced.";
+  const plan = appState.mealPlans.find(p => p.id === id);
+  if (plan) {
+    plan.status = "verified";
+    plan.nutritionistNote = note;
+    plan.verifiedBy = appState.users[currentUserKey].name;
+  }
+  saveState();
+  renderAll();
+}
+
+function addReview(id) {
+  const input = document.getElementById(`rev-${id}`);
+  const rating = document.getElementById(`rate-${id}`).value;
+  if (!input.value.trim()) return;
+
+  const user = appState.users[currentUserKey];
+  const plan = appState.mealPlans.find(p => p.id === id);
+  plan.reviews.push({
+    id: Date.now(),
+    author: user.name,
+    context: user.livingType,
+    rating: rating,
+    text: input.value.trim()
+  });
+  saveState();
+  renderAll();
+}
+
+function deleteReview(planId, reviewIndex) {
+  const plan = appState.mealPlans.find(p => p.id === planId);
+  if (plan) {
+    plan.reviews.splice(reviewIndex, 1);
+    saveState();
+    renderAll();
+  }
+}
+
+function renderMealPlans() {
+  const user = appState.users[currentUserKey];
+  const plannerContainer = document.getElementById("mealPlansList");
+  const auditContainer = document.getElementById("auditQueueList");
+  const verifiedContainer = document.getElementById("verifiedDirList");
+  plannerContainer.innerHTML = "";
+  auditContainer.innerHTML = "";
+  verifiedContainer.innerHTML = "";
+
+  appState.mealPlans.forEach(plan => {
+    const hasAllergyRisk =
+      user.allergy && user.allergy !== "None" &&
+      plan.ingredientsRaw.toLowerCase().includes(user.allergy.toLowerCase());
+
+    const allergyBanner = hasAllergyRisk
+      ? `<p style="background:#fee2e2;color:#b91c1c;padding:7px;border-radius:6px;font-size:0.82rem;margin-bottom:8px;">
+           🚨 <strong>Personal Allergy Alert:</strong> Contains <u>${user.allergy}</u>!
+         </p>`
+      : "";
+
+    const statusBadge = plan.status === "verified"
+      ? `<span class="badge badge-verified">✔ Verified by ${plan.verifiedBy}</span>`
+      : `<span class="badge badge-pending">⏳ Pending Audit</span>`;
+
+    const canDelete = plan.author === user.name || user.roleType === "nutritionist" || user.roleType === "admin";
+    const deleteBtn = canDelete
+      ? `<button type="button" class="btn-small btn-danger" onclick="deleteMealPlan(${plan.id})">🗑️ Delete</button>`
+      : "";
+
+    const haveHTML = (plan.haveItems && plan.haveItems.length > 0)
+      ? `<span class="badge badge-ok">✔ In Kitchen: ${plan.haveItems.join(", ")}</span>`
+      : "";
+    const missingHTML = (plan.missingItems && plan.missingItems.length > 0)
+      ? `<div style="margin-top:6px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+           <span class="badge badge-first">Missing: ${plan.missingItems.join(", ")}</span>
+           <button type="button" class="btn-small btn-share" onclick="addMissingToShopping(${plan.id})">+ Add to Shopping List</button>
+         </div>`
+      : "";
+
+    const stepsHTML = (plan.steps && plan.steps.length > 0)
+      ? `<details style="margin:8px 0;background:#f8fafc;padding:8px 10px;border-radius:6px;border:1px solid #e2e8f0;">
+           <summary style="cursor:pointer;font-weight:600;font-size:0.85rem;color:#1b5e20;">📖 View Step-by-Step Recipe (${plan.time} mins)</summary>
+           <ol style="padding-left:18px;margin-top:6px;font-size:0.83rem;color:#374151;line-height:1.5;">
+             ${plan.steps.map(st => `<li>${st}</li>`).join("")}
+           </ol>
+         </details>`
+      : "";
+
+    const reviewsHTML = plan.reviews.map((r, idx) => {
+      const revAuthor = typeof r === "string" ? r.split(":")[0] : r.author;
+      const revContext = typeof r === "object" && r.context ? ` <span style="color:#6b7280;font-size:0.75rem;">(${r.context})</span>` : "";
+      const revRating = typeof r === "object" && r.rating ? ` <span>${r.rating}</span>` : "";
+      const revText = typeof r === "string" ? r.split(":").slice(1).join(":") : r.text;
+      const delRevBtn = (revAuthor === user.name || user.roleType === "admin")
+        ? `<button type="button" onclick="deleteReview(${plan.id}, ${idx})" style="border:none;background:none;color:#b91c1c;cursor:pointer;font-size:0.75rem;margin-left:6px;">[Delete]</button>`
+        : "";
+      return `<li><strong>${revAuthor}</strong>${revContext}${revRating}: ${revText} ${delRevBtn}</li>`;
+    }).join("") || "<li>No peer reviews yet — share how it turned out!</li>";
+
+    const cardHTML = `
+      <div class="card">
+        ${allergyBanner}
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;">
+          <div><strong>By ${plan.author}</strong> <span style="font-size:0.8rem;color:#6b7280;">(${plan.pref})</span></div>
+          <div style="display:flex;gap:6px;align-items:center;">${statusBadge} ${deleteBtn}</div>
+        </div>
+        <p style="font-size:0.95rem;margin-bottom:4px;"><strong>Balanced Menu:</strong> ${plan.dishes}</p>
+        <p style="font-size:0.84rem;color:#4b5563;margin-bottom:8px;">
+          🔥 ${plan.calories} kcal &nbsp;•&nbsp; 💰 Est. Tk ${plan.budget} &nbsp;•&nbsp; ⏱️ ${plan.time} mins
+        </p>
+        ${haveHTML}
+        ${missingHTML}
+        ${stepsHTML}
+        <p style="background:#fffbeb;padding:8px;border-radius:6px;font-size:0.83rem;margin:8px 0;">
+          <strong>⚠️ Food Safety Check:</strong> ${plan.aiSafetyTip}
+        </p>
+        ${plan.nutritionistNote ? `<p style="background:#ecfdf5;padding:8px;border-radius:6px;font-size:0.83rem;color:#065f46;"><strong>🩺 Nutritionist Note (${plan.verifiedBy}):</strong> ${plan.nutritionistNote}</p>` : ""}
+        <div style="margin-top:10px;border-top:1px solid #eee;padding-top:8px;">
+          <small><strong>Peer Cooking Reviews:</strong></small>
+          <ul style="padding-left:16px;font-size:0.82rem;color:#374151;margin:4px 0;">${reviewsHTML}</ul>
+          <div style="display:flex;gap:6px;margin-top:6px;">
+            <select id="rate-${plan.id}" style="max-width:95px;padding:6px;">
+              <option value="⭐⭐⭐⭐⭐">5 ★</option>
+              <option value="⭐⭐⭐⭐">4 ★</option>
+              <option value="⭐⭐⭐">3 ★</option>
+              <option value="⭐⭐">2 ★</option>
+              <option value="⭐">1 ★</option>
+            </select>
+            <input type="text" id="rev-${plan.id}" placeholder="Share actual time, cost, or taste..." style="padding:6px;" />
+            <button type="button" class="btn-small btn-primary" onclick="addReview(${plan.id})">Post</button>
+          </div>
+        </div>
+      </div>
+    `;
+    plannerContainer.innerHTML += cardHTML;
+
+    if (plan.status === "pending") {
+      auditContainer.innerHTML += `
+        <div class="card">
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <h4>Audit Request • By ${plan.author}</h4>
+            <button type="button" class="btn-small btn-danger" onclick="deleteMealPlan(${plan.id})">🗑️ Reject & Remove</button>
+          </div>
+          <p style="margin:6px 0;"><strong>Proposed Menu:</strong> ${plan.dishes}</p>
+          <p style="font-size:0.84rem;color:#4b5563;">Ingredients: ${plan.ingredientsRaw} (Est. Tk ${plan.budget})</p>
+          <p style="font-size:0.84rem;color:#b45309;margin:6px 0;">AI Safety Flag: ${plan.aiSafetyTip}</p>
+          <input type="text" id="note-${plan.id}" placeholder="Add clinical nutrition & hygiene note..." style="width:100%;margin:8px 0;" />
+          <button type="button" class="btn-small btn-verify" onclick="verifyMealPlan(${plan.id})">✔ Approve & Issue Verified Badge</button>
+        </div>
+      `;
+    } else {
+      verifiedContainer.innerHTML += cardHTML;
+    }
+  });
+
+  if (auditContainer.innerHTML === "") {
+    auditContainer.innerHTML = `<div class="card"><p>All submitted meal plans have been audited!</p></div>`;
+  }
+}
+
+// --- 3. LABEL SCANNER & ADVISORIES ---
+document.getElementById("labelCheckForm").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const user = appState.users[currentUserKey];
+  const name = document.getElementById("prodName").value;
+  const sugar = parseFloat(document.getElementById("prodSugar").value);
+  const salt = parseFloat(document.getElementById("prodSalt").value);
+  const allergens = document.getElementById("prodAllergens").value;
+
+  const sugarLevel = sugar > 15 ? "HIGH" : sugar > 5 ? "MEDIUM" : "LOW";
+  const saltLevel = salt > 1.5 ? "HIGH" : salt > 0.3 ? "MEDIUM" : "LOW";
+  const allergyMatch =
+    user.allergy && user.allergy !== "None" && allergens.toLowerCase().includes(user.allergy.toLowerCase());
+
+  document.getElementById("labelResultBox").innerHTML = `
+    <div style="padding:12px;border-radius:8px;background:#f8fafc;border:1px solid #cbd5e1;">
+      <strong>${name} (Per 100g Analysis)</strong>
+      <p style="margin-top:6px;font-size:0.88rem;">
+        • Sugar: <strong>${sugar}g (${sugarLevel})</strong><br/>
+        • Salt: <strong>${salt}g (${saltLevel})</strong><br/>
+        • Listed Allergens: <strong>${allergens || "None"}</strong>
+      </p>
+      ${allergyMatch ? `<p style="color:#b91c1c;font-weight:700;margin-top:6px;">🚨 DANGER: Matches your ${user.allergy} allergy!</p>` : ""}
+    </div>
+  `;
+});
+
+document.getElementById("publishAdvisoryForm").addEventListener("submit", (e) => {
+  e.preventDefault();
+  appState.advisories.unshift({
+    id: Date.now(),
+    food: document.getElementById("advFood").value,
+    rule: document.getElementById("advRule").value,
+    by: appState.users[currentUserKey].name
+  });
+  saveState();
+  e.target.reset();
+  renderAll();
+});
+
+function renderAdvisories() {
+  const memberBox = document.getElementById("memberAdvisoriesList");
+  const nutBox = document.getElementById("nutritionistAdvisoriesList");
+  memberBox.innerHTML = "";
+  nutBox.innerHTML = "";
+
+  appState.advisories.forEach(adv => {
+    const html = `
+      <div class="item-row">
+        <div>
+          <strong>${adv.food}</strong>
+          <p style="font-size:0.84rem;color:#374151;margin-top:3px;">${adv.rule}</p>
+          <small style="color:#15803d;">Verified by ${adv.by}</small>
+        </div>
+      </div>
+    `;
+    memberBox.innerHTML += html;
+    nutBox.innerHTML += `<div class="card">${html}</div>`;
+  });
+}
+
+// --- 4. GROUP SHOPPING ---
+document.getElementById("addShoppingForm").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const user = appState.users[currentUserKey];
+  appState.shoppingList.push({
+    id: Date.now(),
+    item: document.getElementById("shopItem").value,
+    addedBy: user.name,
+    group: user.group,
+    price: parseInt(document.getElementById("shopPrice").value) || 0,
+    bought: false
+  });
+  saveState();
+  e.target.reset();
+  renderAll();
+});
+
+function markBought(id) {
+  const user = appState.users[currentUserKey];
+  const entry = appState.shoppingList.find(s => s.id === id);
+  if (entry && !entry.bought) {
+    entry.bought = true;
+    appState.inventory.push({
+      id: Date.now(),
+      name: entry.item,
+      qty: "1 pack",
+      owner: user.name,
+      group: user.group,
+      daysLeft: 5,
+      status: "available",
+      claimedBy: null
+    });
+  }
+  saveState();
+  renderAll();
+}
+
+function renderShopping() {
+  const user = appState.users[currentUserKey];
+  const tbody = document.getElementById("shoppingTableBody");
+  tbody.innerHTML = "";
+  let total = 0;
+
+  const groupItems = appState.shoppingList.filter(s => s.group === user.group);
+  groupItems.forEach(entry => {
+    if (!entry.bought) total += entry.price;
+    tbody.innerHTML += `
+      <tr>
+        <td>${entry.item}</td>
+        <td>${entry.addedBy}</td>
+        <td>Tk ${entry.price}</td>
+        <td>
+          ${entry.bought
+            ? `<span class="badge badge-ok">✔ Bought & Stocked</span>`
+            : `<button type="button" class="btn-small btn-primary" onclick="markBought(${entry.id})">Mark Bought</button>`}
+        </td>
+      </tr>
+    `;
+  });
+
+  const membersCount = Object.values(appState.users).filter(u => u.group === user.group).length;
+  const perPerson = membersCount > 0 ? Math.round(total / membersCount) : total;
+
+  document.getElementById("shoppingSplitBox").innerHTML = `
+    <span>Group Total: Tk ${total}</span>
+    <span>Split (${membersCount} member${membersCount > 1 ? "s" : ""}): Tk ${perPerson} / person</span>
+  `;
+}
+
+// --- 5. PROFILE & GROUP CREATION ---
+function createNewGroup() {
+  const user = appState.users[currentUserKey];
+  const name = document.getElementById("newGroupName").value.trim();
+  const type = document.getElementById("newGroupType").value;
+  if (!name) return alert("Enter a group name first.");
+
+  const code = "SP-" + Math.floor(1000 + Math.random() * 9000);
+  appState.groups.push({ code, name, type });
+
+  user.group = name;
+  user.livingType = type;
+  saveState();
+  initUserSession();
+  alert(`Group "${name}" created! Share Invite Code: ${code}`);
+}
+
+function joinExistingGroup() {
+  const user = appState.users[currentUserKey];
+  const codeInput = document.getElementById("joinGroupCode").value.trim().toUpperCase();
+  const found = appState.groups.find(g => g.code === codeInput);
+
+  if (!found) {
+    return alert("Invalid Invite Code. Try SP-304H, SP-992F, or SP-410B.");
+  }
+
+  user.group = found.name;
+  user.livingType = found.type;
+  saveState();
+  initUserSession();
+  alert(`Joined "${found.name}" (${found.type})!`);
+}
+
+function renderProfileSettings() {
+  const user = appState.users[currentUserKey];
+  const container = document.getElementById("profileFormContainer");
+  if (!user || user.roleType === "admin") return;
+
+  if (user.roleType === "nutritionist") {
+    container.innerHTML = `
+      <h3>🩺 Nutritionist Credentials & Profile</h3>
+      <form id="saveProfileForm" class="stack-form" style="margin-top:12px;">
+        <div class="field-group"><label>Full Name & Title</label><input type="text" id="profName" value="${user.name}" required /></div>
+        <div class="field-group"><label>Clinical Specialization</label><input type="text" id="profSpecialty" value="${user.specialty || ""}" required /></div>
+        <div class="field-group"><label>Registration / License ID</label><input type="text" id="profLicense" value="${user.licenseId || ""}" required /></div>
+        <button type="submit" class="btn-primary">Save Nutritionist Profile</button>
+      </form>
+    `;
+  } else {
+    const activeGroupObj = appState.groups.find(g => g.name === user.group);
+    const currentCode = activeGroupObj ? activeGroupObj.code : "PRIVATE";
+
+    container.innerHTML = `
+      <h3>👤 Personal & Allergy Settings</h3>
+      <form id="saveProfileForm" class="stack-form" style="margin:12px 0 22px;">
+        <div class="field-group"><label>Display Name</label><input type="text" id="profName" value="${user.name}" required /></div>
+        <div class="field-group"><label>Food Allergy Alert</label><input type="text" id="profAllergy" value="${user.allergy}" required /></div>
+        <button type="submit" class="btn-primary">Save Personal Info</button>
+      </form>
+      <hr style="border:none;border-top:1px solid #e5e7eb;margin:18px 0;" />
+      <h3>🏠 Current Kitchen Circle: ${user.group}</h3>
+      <p class="card-hint">Invite Code: <strong>${currentCode}</strong></p>
+      <div class="split-grid" style="margin-top:12px;">
+        <div style="background:#f9fafb;padding:14px;border-radius:8px;border:1px solid #e5e7eb;">
+          <strong>Create a New Kitchen Circle</strong>
+          <div class="stack-form" style="margin-top:8px;">
+            <input type="text" id="newGroupName" placeholder="Circle Name (e.g., Flat 5B)" />
+            <select id="newGroupType">
+              <option value="Hostel / Shared Flat">Hostel / Shared Flat</option>
+              <option value="Family Kitchen">Family Kitchen</option>
+              <option value="Solo + Building Neighbors">Solo + Building Neighbors</option>
+            </select>
+            <button type="button" class="btn-small btn-share" onclick="createNewGroup()">+ Create & Get Code</button>
+          </div>
+        </div>
+        <div style="background:#f9fafb;padding:14px;border-radius:8px;border:1px solid #e5e7eb;">
+          <strong>Join via Invite Code</strong>
+          <p style="font-size:0.78rem;color:#6b7280;margin:4px 0 8px;">Demo codes: SP-304H, SP-992F, SP-410B</p>
+          <div class="stack-form">
+            <input type="text" id="joinGroupCode" placeholder="Enter code (e.g., SP-304H)" />
+            <button type="button" class="btn-small btn-primary" onclick="joinExistingGroup()">Join Circle</button>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  document.getElementById("saveProfileForm").addEventListener("submit", (e) => {
+    e.preventDefault();
+    user.name = document.getElementById("profName").value;
+    if (user.roleType === "nutritionist") {
+      user.specialty = document.getElementById("profSpecialty").value;
+      user.licenseId = document.getElementById("profLicense").value;
+    } else {
+      user.allergy = document.getElementById("profAllergy").value;
+    }
+    saveState();
+    initUserSession();
+    alert("Profile updated!");
+  });
+}
+
+// --- 6. ROLE-SPECIFIC DASHBOARDS ---
+function renderDashboard() {
+  const user = appState.users[currentUserKey];
+  const box = document.getElementById("dashboardContent");
+  if (!user || !box) return;
+
+  if (user.roleType === "member") {
+    const myItems = appState.inventory.filter(i => i.owner === user.name && i.status !== "taken");
+    const expiring = myItems.filter(i => i.daysLeft <= 2).length;
+    const availableSurplus = appState.inventory.filter(i => i.group === user.group && i.owner !== user.name && i.status === "available").length;
+    const myMeals = appState.mealPlans.filter(m => m.author === user.name).length;
+    const pendingShop = appState.shoppingList.filter(s => s.group === user.group && !s.bought).length;
+
+    box.innerHTML = `
+      <h2>👋 Welcome back, ${user.name}</h2>
+      <p class="card-hint">Kitchen Circle: <strong>${user.group}</strong> (${user.livingType}) • Allergy Alert: <strong>${user.allergy}</strong></p>
+      <div class="dash-grid">
+        <div class="stat-card stat-red"><div>Expiring Soon (≤2d)</div><div class="stat-num" style="color:#b91c1c;">${expiring}</div></div>
+        <div class="stat-card stat-blue"><div>Roommate Surplus</div><div class="stat-num">${availableSurplus}</div></div>
+        <div class="stat-card"><div>My Meal Plans</div><div class="stat-num">${myMeals}</div></div>
+        <div class="stat-card stat-amber"><div>Shopping Items Left</div><div class="stat-num">${pendingShop}</div></div>
+      </div>
+      <div class="card">
+        <h3>⚡ Quick Actions</h3>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;">
+          <button type="button" class="btn-small btn-primary" onclick="document.querySelector('[data-tab=kitchen]').click()">🧊 Open My Fridge</button>
+          <button type="button" class="btn-small btn-share" onclick="document.querySelector('[data-tab=planner]').click()">🤖 Generate AI Meal Plan</button>
+          <button type="button" class="btn-small btn-verify" onclick="document.querySelector('[data-tab=shopping]').click()">🛒 Group Shopping Split</button>
+        </div>
+      </div>
+    `;
+  } else if (user.roleType === "nutritionist") {
+    const pendingAudits = appState.mealPlans.filter(m => m.status === "pending").length;
+    const verifiedCount = appState.mealPlans.filter(m => m.status === "verified").length;
+    const advisoriesCount = appState.advisories.length;
+
+    box.innerHTML = `
+      <h2>🩺 Clinical Dashboard — ${user.name}</h2>
+      <p class="card-hint">${user.specialty} • License ID: <strong>${user.licenseId}</strong></p>
+      <div class="dash-grid">
+        <div class="stat-card stat-amber"><div>Pending Meal Audits</div><div class="stat-num" style="color:#d97706;">${pendingAudits}</div></div>
+        <div class="stat-card"><div>Verified Meal Plans</div><div class="stat-num" style="color:#15803d;">${verifiedCount}</div></div>
+        <div class="stat-card stat-blue"><div>Published Advisories</div><div class="stat-num">${advisoriesCount}</div></div>
+      </div>
+      <div class="card">
+        <h3>📋 Priority Clinical Queue</h3>
+        <p style="margin:8px 0;font-size:0.9rem;">You have <strong>${pendingAudits}</strong> AI meal plan(s) waiting for verification.</p>
+        <button type="button" class="btn-small btn-verify" onclick="document.querySelector('[data-tab=audit]').click()">Go to Audit Queue →</button>
+      </div>
+    `;
+  } else if (user.roleType === "admin") {
+    const totalUsers = Object.keys(appState.users).length;
+    const totalGroups = appState.groups.length;
+    const totalMeals = appState.mealPlans.length;
+    const foodSaved = appState.inventory.filter(i => i.status === "taken").length;
+
+    box.innerHTML = `
+      <h2>🛡️ Platform Admin Overview</h2>
+      <p class="card-hint">Live system metrics across all kitchen circles, nutritionists, and food-saving activity.</p>
+      <div class="dash-grid">
+        <div class="stat-card stat-purple"><div>Total Users</div><div class="stat-num">${totalUsers}</div></div>
+        <div class="stat-card stat-blue"><div>Kitchen Circles</div><div class="stat-num">${totalGroups}</div></div>
+        <div class="stat-card stat-amber"><div>Total Meal Plans</div><div class="stat-num">${totalMeals}</div></div>
+        <div class="stat-card"><div>Surplus Items Saved</div><div class="stat-num" style="color:#15803d;">${foodSaved}</div></div>
+      </div>
+      <div class="card">
+        <h3>⚙️ Administrative Controls</h3>
+        <button type="button" class="btn-small btn-admin" style="margin-top:8px;" onclick="document.querySelector('[data-tab=admin]').click()">Open User & Circle Management →</button>
+      </div>
+    `;
+  }
+}
+
+// --- 7. ADMIN PANEL ---
+function renderAdminPanel() {
+  const usersBox = document.getElementById("adminUsersList");
+  const groupsBox = document.getElementById("adminGroupsList");
+  if (!usersBox || !groupsBox) return;
+
+  usersBox.innerHTML = Object.entries(appState.users).map(([key, u]) => `
+    <div class="item-row">
+      <div>
+        <strong>${u.name}</strong> <small style="color:#6b7280;">(@${u.username})</small><br/>
+        <span class="badge badge-ok">${u.roleType.toUpperCase()}</span>
+        <small style="color:#4b5563;">${u.group}</small>
+      </div>
+      ${key !== currentUserKey
+        ? `<button type="button" class="btn-small btn-danger" onclick="adminDeleteUser('${key}')">Remove</button>`
+        : `<small style="color:#6b7280;">(You)</small>`}
+    </div>
+  `).join("");
+
+  groupsBox.innerHTML = appState.groups.map(g => `
+    <div class="item-row">
+      <div>
+        <strong>${g.name}</strong> (${g.type})<br/>
+        <small style="color:#4b5563;">Invite Code: <strong>${g.code}</strong></small>
+      </div>
+      <button type="button" class="btn-small btn-danger" onclick="adminDeleteGroup('${g.code}')">Delete</button>
+    </div>
+  `).join("");
+}
+
+function adminDeleteUser(key) {
+  if (!confirm(`Remove user "${appState.users[key].name}"?`)) return;
+  delete appState.users[key];
+  saveState();
+  renderAll();
+}
+
+function adminDeleteGroup(code) {
+  if (!confirm(`Delete kitchen circle ${code}?`)) return;
+  appState.groups = appState.groups.filter(g => g.code !== code);
+  saveState();
+  renderAll();
+}
+
+document.getElementById("adminAddUserForm").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const name = document.getElementById("newUName").value.trim();
+  const username = document.getElementById("newUUsername").value.trim().toLowerCase();
+  const password = document.getElementById("newUPassword").value;
+  const roleType = document.getElementById("newURole").value;
+
+  const newKey = "user_" + Date.now();
+  appState.users[newKey] = {
+    name,
+    username,
+    password,
+    roleType,
+    group: roleType === "member" ? "Hall-2 Room 304" : "Platform Wide",
+    livingType: roleType === "member" ? "Hostel / Shared Flat" : roleType,
+    allergy: "None",
+    specialty: roleType === "nutritionist" ? "General Nutrition" : "",
+    licenseId: roleType === "nutritionist" ? "BD-NUT-" + Math.floor(100 + Math.random() * 900) : ""
+  };
+
+  saveState();
+  e.target.reset();
+  renderAll();
+  alert(`Account created! Login with username "${username}" and your chosen password.`);
+});
+
+function renderAll() {
+  if (!currentUserKey) return;
+  renderDashboard();
+  renderInventory();
+  renderMealPlans();
+  renderAdvisories();
+  renderShopping();
+  renderProfileSettings();
+  renderAdminPanel();
+}
+
+// Auto-restore active login session on reload
+if (currentUserKey && appState.users[currentUserKey]) {
+  document.getElementById("loginScreen").style.display = "none";
+  document.getElementById("appShell").style.display = "block";
+  initUserSession();
+}
