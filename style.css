@@ -210,6 +210,11 @@ body.theme-admin .nav-item.active {
   padding: 18px;
   margin-bottom: 16px;
   box-shadow: 0 4px 12px rgba(15, 23, 42, 0.04);
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+.card:hover {
+  box-shadow: 0 6px 16px rgba(15, 23, 42, 0.07);
 }
 
 .accent-card-green { border-top: 4px solid #10b981; }
@@ -293,6 +298,7 @@ input:focus, select:focus {
 .btn-primary:hover { opacity: 0.92; }
 
 .btn-small { padding: 6px 11px; font-size: 0.78rem; }
+.btn-small:hover { filter: brightness(0.94); }
 .btn-share { background: #0284c7; color: #fff; }
 .btn-claim { background: #059669; color: #fff; }
 .btn-verify { background: #0369a1; color: #fff; }
