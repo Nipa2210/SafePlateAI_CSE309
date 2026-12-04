@@ -160,9 +160,18 @@
           </div>
         </section>
 
-        <!-- 3. AI MEAL PLANNER -->
+        <!-- 3. AI MEAL PLANNER (GROUP WORKSPACE) -->
         <section id="tab-planner" class="tab-section">
-          <h2>🤖 AI Meal Planner</h2>
+          <div class="section-header" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+            <div>
+              <h2>🤖 AI Meal Planner (Group Workspace)</h2>
+              <p class="card-hint">Generate personalized meals from your fridge, check allergy risks, and send missing items to Group Shopping.</p>
+            </div>
+            <button type="button" class="btn-small btn-share" onclick="autoFillExpiringIngredients()">
+              🧊 Auto-Fill Expiring Fridge Items
+            </button>
+          </div>
+
           <div class="card accent-card-green" style="margin:12px 0 18px;">
             <form id="mealPlannerForm" class="inline-form">
               <input type="text" id="mealIngredients" placeholder="Ingredients (e.g., Egg, Spinach, Milk)" required />
@@ -242,10 +251,20 @@
           <div id="nutritionistAdvisoriesList"></div>
         </section>
 
-        <!-- 8. VERIFIED MEALS DIRECTORY -->
+        <!-- 8. VERIFIED MEALS DIRECTORY (PUBLIC LIBRARY) -->
         <section id="tab-verified" class="tab-section">
-          <h2>✔ Nutritionist-Verified Meal Directory</h2>
-          <p class="card-hint">Safe, balanced meals approved by licensed nutritionists and reviewed by the community.</p>
+          <div class="section-header" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+            <div>
+              <h2>✔ Public Verified Recipe Library</h2>
+              <p class="card-hint">Clinical nutritionist-approved safe recipes from all circles across SafePlate AI.</p>
+            </div>
+            <select id="verifiedFilterPref" onchange="renderMealPlans()" style="padding:8px 12px;border-radius:8px;border:1px solid #cbd5e1;">
+              <option value="ALL">All Meal Types</option>
+              <option value="Balanced">Balanced</option>
+              <option value="High-Protein">High-Protein</option>
+              <option value="Vegetarian">Vegetarian</option>
+            </select>
+          </div>
           <div id="verifiedDirList" style="margin-top:12px;"></div>
         </section>
 
