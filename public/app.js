@@ -127,6 +127,7 @@ document.getElementById("loginForm").addEventListener("submit", async (e) => {
 
     // Load inventory items from MySQL
     await loadInventoryFromDatabase();
+    await loadShoppingFromDatabase();
     // Display the updated inventory
     renderAll();
 
@@ -396,17 +397,69 @@ function cancelOrReleaseClaim(id) {
   updateClaimStatus(id, "release");
 }
 
+// Mark an item as taken
 function markItemTaken(id) {
-  const item = appState.inventory.find(i => i.id === id);
-  if (item) item.status = "taken";
-  saveState();
-  renderAll();
+  updateInventoryAction(id, "taken");
 }
 
-function deleteMyItem(id) {
-  appState.inventory = appState.inventory.filter(i => i.id !== id);
-  saveState();
-  renderAll();
+
+// Delete an inventory item
+async function deleteMyItem(id) {
+  const confirmDelete = confirm("Are you sure you want to delete this item?");
+
+  if (!confirmDelete) return;
+
+  try {
+    const response = await fetch(`/api/inventory/${id}`, {
+      method: "DELETE",
+      headers: {
+        "Authorization": "Bearer " + sessionStorage.getItem("safeplate_token")
+      }
+    });
+
+    const result = await response.json();
+
+    if (!response.ok) {
+      alert(result.message || "Could not delete item.");
+      return;
+    }
+
+    await loadInventoryFromDatabase();
+    renderAll();
+
+    alert("Item deleted successfully!");
+
+  } catch (error) {
+    console.error("Delete inventory error:", error);
+    alert("Could not connect to the server.");
+  }
+}
+
+
+// Perform inventory actions through the backend
+async function updateInventoryAction(id, action) {
+  try {
+    const response = await fetch(`/api/inventory/${id}/${action}`, {
+      method: "PATCH",
+      headers: {
+        "Authorization": "Bearer " + sessionStorage.getItem("safeplate_token")
+      }
+    });
+
+    const result = await response.json();
+
+    if (!response.ok) {
+      alert(result.message || "Could not update item.");
+      return;
+    }
+
+    await loadInventoryFromDatabase();
+    renderAll();
+
+  } catch (error) {
+    console.error("Inventory action error:", error);
+    alert("Could not connect to the server.");
+  }
 }
 
 async function loadInventoryFromDatabase() {
@@ -852,51 +905,102 @@ function renderAdvisories() {
 }
 
 // --- 4. GROUP SHOPPING ---
-document.getElementById("addShoppingForm").addEventListener("submit", (e) => {
+// Add shopping item to MySQL
+document.getElementById("addShoppingForm").addEventListener("submit", async (e) => {
   e.preventDefault();
-  const user = appState.users[currentUserKey];
-  appState.shoppingList.push({
-    id: Date.now(),
-    item: document.getElementById("shopItem").value,
-    addedBy: user.name,
-    group: user.group,
-    price: parseInt(document.getElementById("shopPrice").value) || 0,
-    bought: false
-  });
-  saveState();
-  e.target.reset();
-  renderAll();
+
+  const item = document.getElementById("shopItem").value.trim();
+
+  const priceInput = document.getElementById("shopPrice").value.trim();
+  const price = priceInput === "" ? 0 : Number(priceInput);
+
+  if (!item) {
+    alert("Please enter an item name.");
+    return;
+  }
+
+  if (!Number.isFinite(price) || price < 0) {
+    alert("Please enter a valid price.");
+    return;
+  }
+
+  try {
+    console.log("SENDING SHOPPING POST REQUEST");
+
+    const response = await fetch("/api/shopping", {
+        method: "POST",
+        headers: {
+            "Content-Type": "application/json",
+            "Authorization": "Bearer " + sessionStorage.getItem("safeplate_token")
+        },
+        body: JSON.stringify({ item, price })
+    });
+
+    console.log("SHOPPING RESPONSE STATUS:", response.status);
+
+    const result = await response.json();
+
+    console.log("SHOPPING RESPONSE:", result);
+
+    if (!response.ok) {
+        alert(result.message || "Could not add shopping item.");
+        return;
+    }
+
+    e.target.reset();
+
+    await loadShoppingFromDatabase();
+    renderAll();
+
+    alert("Shopping item added successfully!");
+
+  } catch (error) {
+    console.error("Add shopping error:", error);
+    alert("Could not connect to the server.");
+  }
 });
 
-function markBought(id) {
-  const user = appState.users[currentUserKey];
-  const entry = appState.shoppingList.find(s => s.id === id);
-  if (entry && !entry.bought) {
-    entry.bought = true;
-    appState.inventory.push({
-      id: Date.now(),
-      name: entry.item,
-      qty: "1 pack",
-      owner: user.name,
-      group: user.group,
-      daysLeft: 5,
-      status: "available",
-      claimedBy: null
+// Mark shopping item as bought
+async function markBought(id) {
+  try {
+    const response = await fetch(`/api/shopping/${id}/bought`, {
+      method: "PATCH",
+      headers: {
+        "Authorization": "Bearer " + sessionStorage.getItem("safeplate_token")
+      }
     });
+
+    const result = await response.json();
+
+    if (!response.ok) {
+      alert(result.message || "Could not update shopping item.");
+      return;
+    }
+
+    await loadShoppingFromDatabase();
+    await loadInventoryFromDatabase();
+    renderAll();
+
+  } catch (error) {
+    console.error("Mark bought error:", error);
+    alert("Could not connect to the server.");
   }
-  saveState();
-  renderAll();
 }
 
 function renderShopping() {
   const user = appState.users[currentUserKey];
   const tbody = document.getElementById("shoppingTableBody");
+
   tbody.innerHTML = "";
   let total = 0;
 
-  const groupItems = appState.shoppingList.filter(s => s.group === user.group);
+  const groupItems = appState.shoppingList.filter(
+    s => s.group === user.group
+  );
+
   groupItems.forEach(entry => {
     if (!entry.bought) total += entry.price;
+
     tbody.innerHTML += `
       <tr>
         <td>${entry.item}</td>
@@ -905,19 +1009,48 @@ function renderShopping() {
         <td>
           ${entry.bought
             ? `<span class="badge badge-ok">✔ Bought & Stocked</span>`
-            : `<button type="button" class="btn-small btn-primary" onclick="markBought(${entry.id})">Mark Bought</button>`}
+            : `<button type="button" class="btn-small btn-primary"
+                onclick="markBought(${entry.id})">Mark Bought</button>`}
         </td>
       </tr>
     `;
   });
 
-  const membersCount = Object.values(appState.users).filter(u => u.group === user.group).length;
-  const perPerson = membersCount > 0 ? Math.round(total / membersCount) : total;
+  const membersCount = appState.shoppingMemberCount ??
+    Object.values(appState.users).filter(u => u.group === user.group).length;
+
+  const perPerson = membersCount > 0
+    ? Math.round(total / membersCount)
+    : total;
 
   document.getElementById("shoppingSplitBox").innerHTML = `
     <span>Group Total: Tk ${total}</span>
     <span>Split (${membersCount} member${membersCount > 1 ? "s" : ""}): Tk ${perPerson} / person</span>
   `;
+}
+
+// Load shopping list from MySQL
+async function loadShoppingFromDatabase() {
+  try {
+    const response = await fetch("/api/shopping", {
+      headers: {
+        "Authorization": "Bearer " + sessionStorage.getItem("safeplate_token")
+      }
+    });
+
+    const result = await response.json();
+
+    if (!response.ok) {
+      throw new Error(result.message || "Failed to load shopping list.");
+    }
+
+    appState.shoppingList = result.items;
+    appState.shoppingMemberCount = result.memberCount;
+
+  } catch (error) {
+    console.error("Load shopping error:", error);
+    alert("Could not load shopping list from database.");
+  }
 }
 
 // --- 5. PROFILE & GROUP CREATION ---
@@ -1209,6 +1342,7 @@ async function restoreLoginSession() {
 
     // Load inventory from MySQL
     await loadInventoryFromDatabase();
+    await loadShoppingFromDatabase();
 
     // Refresh the dashboard with database inventory
     renderAll();

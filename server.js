@@ -1,6 +1,7 @@
 
 // Load environment variables
 require("dotenv").config();
+console.log("SAFEPLATE SERVER FILE IS RUNNING");
 
 // Import required packages
 const express = require("express");
@@ -531,6 +532,232 @@ app.patch("/api/inventory/:id/release", authenticate, async (req, res) => {
   } catch (error) {
     console.error("Release inventory error:", error);
     res.status(500).json({ success: false, message: "Could not release item." });
+  }
+});
+
+// Mark a claimed item as taken
+app.patch("/api/inventory/:id/taken", authenticate, async (req, res) => {
+  try {
+    const [result] = await db.execute(
+      `UPDATE inventory
+       SET status = 'taken'
+       WHERE id = ? AND group_id = ?
+       AND status = 'claimed' AND claimed_by = ?`,
+      [req.params.id, req.user.group_id, req.user.id]
+    );
+
+    if (result.affectedRows === 0) {
+      return res.status(400).json({
+        success: false,
+        message: "You cannot mark this item as taken."
+      });
+    }
+
+    res.json({ success: true, message: "Item marked as taken." });
+  } catch (error) {
+    console.error("Mark taken error:", error);
+    res.status(500).json({
+      success: false,
+      message: "Could not update item."
+    });
+  }
+});
+
+
+// Delete an inventory item owned by the logged-in user
+app.delete("/api/inventory/:id", authenticate, async (req, res) => {
+  try {
+    const [result] = await db.execute(
+      `DELETE FROM inventory
+       WHERE id = ? AND user_id = ?`,
+      [req.params.id, req.user.id]
+    );
+
+    if (result.affectedRows === 0) {
+      return res.status(404).json({
+        success: false,
+        message: "Item not found or you cannot delete it."
+      });
+    }
+
+    res.json({ success: true, message: "Item deleted successfully." });
+  } catch (error) {
+    console.error("Delete inventory error:", error);
+    res.status(500).json({
+      success: false,
+      message: "Could not delete item."
+    });
+  }
+});
+
+// Load shopping list for the logged-in user's group
+// Load shopping list
+app.get("/api/shopping", authenticate, async (req, res) => {
+  try {
+    if (!req.user.group_id) {
+      return res.json({ success: true, items: [], memberCount: 0 });
+    }
+
+    const [rows] = await db.execute(
+      `SELECT
+        s.id,
+        s.item_name,
+        s.estimated_price,
+        s.is_bought,
+        u.full_name AS added_by,
+        g.group_name
+       FROM shopping_list s
+       JOIN users u ON s.user_id = u.id
+       JOIN kitchen_groups g ON s.group_id = g.id
+       WHERE s.group_id = ?
+       ORDER BY s.id DESC`,
+      [req.user.group_id]
+    );
+
+    const [countRows] = await db.execute(
+      "SELECT COUNT(*) AS member_count FROM users WHERE group_id = ?",
+      [req.user.group_id]
+    );
+
+    const items = rows.map(item => ({
+      id: item.id,
+      item: item.item_name,
+      addedBy: item.added_by,
+      group: item.group_name,
+      price: Number(item.estimated_price) || 0,
+      bought: Boolean(item.is_bought)
+    }));
+
+    res.json({
+      success: true,
+      items,
+      memberCount: countRows[0].member_count
+    });
+
+  } catch (error) {
+    console.error("Load shopping list error:", error);
+    res.status(500).json({
+      success: false,
+      message: "Could not load shopping list."
+    });
+  }
+});
+
+
+// Add a shopping list item
+// Add a shopping list item
+app.post("/api/shopping", authenticate, async (req, res) => {
+    console.log("SHOPPING POST ROUTE REACHED");
+  try {
+    const { item, price } = req.body;
+
+    const itemName = String(item || "").trim();
+    const itemPrice = price === null || price === undefined || price === ""
+      ? 0
+      : Number(price);
+
+    if (!itemName || !Number.isFinite(itemPrice) || itemPrice < 0) {
+      return res.status(400).json({
+        success: false,
+        message: "Enter a valid item and price."
+      });
+    }
+
+    if (!req.user.group_id) {
+      return res.status(400).json({
+        success: false,
+        message: "You must belong to a kitchen group."
+      });
+    }
+
+    const [result] = await db.execute(
+      `INSERT INTO shopping_list
+       (group_id, user_id, item_name, estimated_price, is_bought)
+       VALUES (?, ?, ?, ?, 0)`,
+      [req.user.group_id, req.user.id, itemName, itemPrice]
+    );
+
+    console.log("SHOPPING ITEM INSERTED:", {
+      id: result.insertId,
+      groupId: req.user.group_id,
+      userId: req.user.id,
+      item: itemName
+    });
+
+    res.status(201).json({
+      success: true,
+      message: "Shopping item added successfully.",
+      itemId: result.insertId
+    });
+
+  } catch (error) {
+    console.error("Add shopping item error:", error);
+
+    res.status(500).json({
+      success: false,
+      message: error.message
+    });
+  }
+});
+
+
+// Mark an item as bought and add it to inventory
+app.patch("/api/shopping/:id/bought", authenticate, async (req, res) => {
+  let connection;
+
+  try {
+    connection = await db.getConnection();
+    await connection.beginTransaction();
+
+    const [items] = await connection.execute(
+      `SELECT id, item_name, is_bought
+       FROM shopping_list
+       WHERE id = ? AND group_id = ?
+       FOR UPDATE`,
+      [req.params.id, req.user.group_id]
+    );
+
+    if (items.length === 0 || items[0].is_bought) {
+      await connection.rollback();
+
+      return res.status(400).json({
+        success: false,
+        message: "Item not found or already bought."
+      });
+    }
+
+    const item = items[0];
+
+    await connection.execute(
+      "UPDATE shopping_list SET is_bought = 1 WHERE id = ?",
+      [item.id]
+    );
+
+    await connection.execute(
+      `INSERT INTO inventory
+       (user_id, group_id, item_name, quantity, days_left, is_shared, status)
+       VALUES (?, ?, ?, '1 pack', 5, 1, 'available')`,
+      [req.user.id, req.user.group_id, item.item_name]
+    );
+
+    await connection.commit();
+
+    res.json({
+      success: true,
+      message: "Item bought and added to inventory."
+    });
+
+  } catch (error) {
+    if (connection) await connection.rollback();
+
+    console.error("Mark bought error:", error);
+    res.status(500).json({
+      success: false,
+      message: "Could not mark item as bought."
+    });
+
+  } finally {
+    if (connection) connection.release();
   }
 });
 
