@@ -966,14 +966,15 @@ async function markBought(id) {
     const response = await fetch(`/api/shopping/${id}/bought`, {
       method: "PATCH",
       headers: {
-        "Authorization": "Bearer " + sessionStorage.getItem("safeplate_token")
+        "Authorization": `Bearer ${localStorage.getItem("safeplate_token")}`,
+        "Content-Type": "application/json"
       }
     });
 
     const result = await response.json();
 
     if (!response.ok) {
-      alert(result.message || "Could not update shopping item.");
+      alert(result.message || "Failed to mark as bought");
       return;
     }
 
@@ -982,8 +983,8 @@ async function markBought(id) {
     renderAll();
 
   } catch (error) {
-    console.error("Mark bought error:", error);
-    alert("Could not connect to the server.");
+    console.error(error);
+    alert("Something went wrong!");
   }
 }
 
