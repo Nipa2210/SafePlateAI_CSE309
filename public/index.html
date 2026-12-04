@@ -194,6 +194,12 @@
           <div class="split-grid" style="margin-top:12px;">
             <div class="card accent-card-amber">
               <h3>Check Nutrition Label (per 100g)</h3>
+              <div style="display:flex;gap:6px;flex-wrap:wrap;margin:8px 0;">
+                <small style="width:100%;color:#64748b;">⚡ Quick Sample Presets:</small>
+                <button type="button" class="btn-small btn-undo" onclick="fillLabelPreset('Milk Cream Biscuit', 24.5, 0.8, 'Milk, Wheat, Soy')">🍪 Milk Biscuit</button>
+                <button type="button" class="btn-small btn-undo" onclick="fillLabelPreset('Cola Soft Drink', 11.2, 0.05, 'None')">🥤 Sugary Soda</button>
+                <button type="button" class="btn-small btn-undo" onclick="fillLabelPreset('Salted Potato Chips', 1.5, 1.8, 'Peanuts (traces)')">🥔 Salted Chips</button>
+              </div>
               <form id="labelCheckForm" class="stack-form" style="margin-top:8px;">
                 <input type="text" id="prodName" placeholder="Product Name (e.g., Biscuit)" required />
                 <input type="number" step="0.1" id="prodSugar" placeholder="Sugar (g)" required />

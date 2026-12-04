@@ -844,6 +844,15 @@ function renderMealPlans() {
 }
 
 // --- 3. LABEL SCANNER & ADVISORIES ---
+// --- 3. LABEL SCANNER & ADVISORIES ---
+function fillLabelPreset(name, sugar, salt, allergens) {
+  document.getElementById("prodName").value = name;
+  document.getElementById("prodSugar").value = sugar;
+  document.getElementById("prodSalt").value = salt;
+  document.getElementById("prodAllergens").value = allergens;
+  document.getElementById("labelCheckForm").dispatchEvent(new Event("submit"));
+}
+
 document.getElementById("labelCheckForm").addEventListener("submit", (e) => {
   e.preventDefault();
   const user = appState.users[currentUserKey];
@@ -857,10 +866,19 @@ document.getElementById("labelCheckForm").addEventListener("submit", (e) => {
   const allergyMatch =
     user.allergy && user.allergy !== "None" && allergens.toLowerCase().includes(user.allergy.toLowerCase());
 
+  const gradeBadge = allergyMatch
+    ? `<span class="badge badge-first">GRADE: UNSAFE (ALLERGEN)</span>`
+    : (sugarLevel === "HIGH" || saltLevel === "HIGH")
+    ? `<span class="badge badge-soon">GRADE C • Limit Intake</span>`
+    : `<span class="badge badge-ok">GRADE A • Safe Choice</span>`;
+
   document.getElementById("labelResultBox").innerHTML = `
     <div style="padding:12px;border-radius:8px;background:#f8fafc;border:1px solid #cbd5e1;">
-      <strong>${name} (Per 100g Analysis)</strong>
-      <p style="margin-top:6px;font-size:0.88rem;">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;">
+        <strong>${name} (Per 100g)</strong>
+        ${gradeBadge}
+      </div>
+      <p style="margin-top:8px;font-size:0.88rem;">
         • Sugar: <strong>${sugar}g (${sugarLevel})</strong><br/>
         • Salt: <strong>${salt}g (${saltLevel})</strong><br/>
         • Listed Allergens: <strong>${allergens || "None"}</strong>
@@ -870,39 +888,10 @@ document.getElementById("labelCheckForm").addEventListener("submit", (e) => {
   `;
 });
 
-document.getElementById("publishAdvisoryForm").addEventListener("submit", (e) => {
-  e.preventDefault();
-  appState.advisories.unshift({
-    id: Date.now(),
-    food: document.getElementById("advFood").value,
-    rule: document.getElementById("advRule").value,
-    by: appState.users[currentUserKey].name
-  });
-  saveState();
-  e.target.reset();
-  renderAll();
-});
 
-function renderAdvisories() {
-  const memberBox = document.getElementById("memberAdvisoriesList");
-  const nutBox = document.getElementById("nutritionistAdvisoriesList");
-  memberBox.innerHTML = "";
-  nutBox.innerHTML = "";
 
-  appState.advisories.forEach(adv => {
-    const html = `
-      <div class="item-row">
-        <div>
-          <strong>${adv.food}</strong>
-          <p style="font-size:0.84rem;color:#374151;margin-top:3px;">${adv.rule}</p>
-          <small style="color:#15803d;">Verified by ${adv.by}</small>
-        </div>
-      </div>
-    `;
-    memberBox.innerHTML += html;
-    nutBox.innerHTML += `<div class="card">${html}</div>`;
-  });
-}
+
+          
 
 // --- 4. GROUP SHOPPING ---
 // Add shopping item to MySQL
