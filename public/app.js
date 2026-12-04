@@ -61,34 +61,81 @@ function switchAuthMode(mode) {
   }
 }
 
-// --- SIGN IN HANDLER ---
-document.getElementById("loginForm").addEventListener("submit", (e) => {
-  e.preventDefault();
-  const u = document.getElementById("loginUsername").value.trim().toLowerCase();
-  const p = document.getElementById("loginPassword").value;
-  const errEl = document.getElementById("loginError");
 
-  const matchedKey = Object.keys(appState.users).find(
-    k => appState.users[k].username.toLowerCase() === u && appState.users[k].password === p
+// Activate a user returned by the MySQL backend
+function activateDatabaseUser(user) {
+  // Keep existing demo keys where possible so old demo data still works
+  let userKey = Object.keys(appState.users).find(
+    key => appState.users[key].username === user.username
   );
 
-  if (!matchedKey) {
-    errEl.textContent = "Invalid username or password. Try nipa / 1234, dr.rahman / 1234, or admin / admin123.";
-    errEl.style.display = "block";
-    return;
+  if (!userKey) {
+    userKey = "dbuser_" + user.id;
   }
 
-  errEl.style.display = "none";
-  currentUserKey = matchedKey;
-  sessionStorage.setItem("safeplate_active_user", currentUserKey);
-  document.getElementById("loginScreen").style.display = "none";
-  document.getElementById("appShell").style.display = "block";
-  initUserSession();
+  const previousUser = appState.users[userKey] || {};
+
+  appState.users[userKey] = {
+    ...previousUser,
+    id: user.id,
+    name: user.name,
+    username: user.username,
+    roleType: user.roleType,
+    livingType: user.livingType,
+    allergy: user.allergy,
+    groupId: user.groupId,
+    group: user.group
+  };
+
+  currentUserKey = userKey;
+  sessionStorage.setItem("safeplate_active_user", userKey);
+}
+
+// --- SIGN IN HANDLER ---
+document.getElementById("loginForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+
+  const username = document.getElementById("loginUsername").value.trim();
+  const password = document.getElementById("loginPassword").value;
+  const errEl = document.getElementById("loginError");
+
+  try {
+    const response = await fetch("/api/login", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({ username, password })
+    });
+
+    const result = await response.json();
+
+    if (!response.ok) {
+      errEl.textContent = result.message || "Invalid username or password.";
+      errEl.style.display = "block";
+      return;
+    }
+
+    sessionStorage.setItem("safeplate_token", result.token);
+    activateDatabaseUser(result.user);
+
+    errEl.style.display = "none";
+    document.getElementById("loginScreen").style.display = "none";
+    document.getElementById("appShell").style.display = "block";
+
+    initUserSession();
+
+  } catch (error) {
+    console.error("Login error:", error);
+    errEl.textContent = "Unable to connect to the server.";
+    errEl.style.display = "block";
+  }
 });
 
 // --- NEW MEMBER SELF-REGISTRATION ---
-document.getElementById("registerForm").addEventListener("submit", (e) => {
+document.getElementById("registerForm").addEventListener("submit", async (e) => {
   e.preventDefault();
+
   const name = document.getElementById("regName").value.trim();
   const username = document.getElementById("regUsername").value.trim().toLowerCase();
   const password = document.getElementById("regPassword").value;
@@ -97,46 +144,48 @@ document.getElementById("registerForm").addEventListener("submit", (e) => {
   const inviteCode = document.getElementById("regInviteCode").value.trim().toUpperCase();
   const errEl = document.getElementById("regError");
 
-  const exists = Object.values(appState.users).some(u => u.username.toLowerCase() === username);
-  if (exists) {
-    errEl.textContent = "That username is already taken. Please choose another.";
-    errEl.style.display = "block";
-    return;
-  }
+  try {
+    const response = await fetch("/api/register", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({
+        name,
+        username,
+        password,
+        livingType,
+        allergy,
+        inviteCode
+      })
+    });
 
-  let assignedGroup = `${name}'s Personal Kitchen`;
-  let finalLiving = livingType;
-  if (inviteCode) {
-    const foundGroup = appState.groups.find(g => g.code === inviteCode);
-    if (!foundGroup) {
-      errEl.textContent = "Invalid Invite Code. Leave blank or try SP-304H, SP-992F, or SP-410B.";
+    const result = await response.json();
+
+    if (!response.ok) {
+      errEl.textContent = result.message || "Registration failed.";
       errEl.style.display = "block";
       return;
     }
-    assignedGroup = foundGroup.name;
-    finalLiving = foundGroup.type;
+
+    sessionStorage.setItem("safeplate_token", result.token);
+    activateDatabaseUser(result.user);
+
+    errEl.style.display = "none";
+    e.target.reset();
+
+    document.getElementById("loginScreen").style.display = "none";
+    document.getElementById("appShell").style.display = "block";
+
+    initUserSession();
+
+    alert(`Welcome to SafePlate AI, ${result.user.name}! Your account is ready.`);
+
+  } catch (error) {
+    console.error("Registration error:", error);
+    errEl.textContent = "Unable to connect to the server.";
+    errEl.style.display = "block";
   }
-
-  errEl.style.display = "none";
-  const newKey = "member_" + Date.now();
-  appState.users[newKey] = {
-    name,
-    username,
-    password,
-    roleType: "member",
-    livingType: finalLiving,
-    group: assignedGroup,
-    allergy
-  };
-
-  saveState();
-  e.target.reset();
-  currentUserKey = newKey;
-  sessionStorage.setItem("safeplate_active_user", currentUserKey);
-  document.getElementById("loginScreen").style.display = "none";
-  document.getElementById("appShell").style.display = "block";
-  initUserSession();
-  alert(`Welcome to SafePlate AI, ${name}! Your account is ready.`);
 });
 
 function quickLogin(username, password) {
@@ -146,9 +195,27 @@ function quickLogin(username, password) {
   document.getElementById("loginForm").dispatchEvent(new Event("submit"));
 }
 
-function logout() {
+
+async function logout() {
+  const token = sessionStorage.getItem("safeplate_token");
+
+  try {
+    if (token) {
+      await fetch("/api/logout", {
+        method: "POST",
+        headers: {
+          "Authorization": `Bearer ${token}`
+        }
+      });
+    }
+  } catch (error) {
+    console.error("Logout error:", error);
+  }
+
   currentUserKey = null;
   sessionStorage.removeItem("safeplate_active_user");
+  sessionStorage.removeItem("safeplate_token");
+
   document.getElementById("appShell").style.display = "none";
   document.getElementById("loginScreen").style.display = "flex";
   document.getElementById("loginForm").reset();
@@ -206,23 +273,44 @@ function showTab(tabName, clickedBtn) {
 }
 
 // --- 1. KITCHEN & SURPLUS ---
-document.getElementById("addInventoryForm").addEventListener("submit", (e) => {
+
+document.getElementById("addInventoryForm").addEventListener("submit", async (e) => {
   e.preventDefault();
-  const user = appState.users[currentUserKey];
-  appState.inventory.push({
-    id: Date.now(),
-    name: document.getElementById("itemName").value,
-    qty: document.getElementById("itemQty").value,
-    owner: user.name,
-    group: user.group,
-    daysLeft: parseInt(document.getElementById("itemDays").value),
-    status: "private",
-    claimedBy: null
-  });
-  saveState();
-  e.target.reset();
-  renderAll();
+
+  const name = document.getElementById("itemName").value.trim();
+  const qty = document.getElementById("itemQty").value.trim();
+  const daysLeft = parseInt(document.getElementById("itemDays").value);
+
+  try {
+    const response = await fetch("/api/inventory", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Authorization": "Bearer " + sessionStorage.getItem("safeplate_token")
+      },
+      body: JSON.stringify({ name, qty, daysLeft })
+    });
+
+    const result = await response.json();
+
+    if (!response.ok) {
+      alert(result.message || "Could not add inventory item.");
+      return;
+    }
+
+    e.target.reset();
+
+    await loadInventoryFromDatabase();
+    renderAll();
+
+    alert("Inventory item saved successfully!");
+
+  } catch (error) {
+    console.error("Add inventory error:", error);
+    alert("Could not connect to the server.");
+  }
 });
+
 
 function shareMyItem(id) {
   const item = appState.inventory.find(i => i.id === id);
@@ -270,6 +358,28 @@ function deleteMyItem(id) {
   appState.inventory = appState.inventory.filter(i => i.id !== id);
   saveState();
   renderAll();
+}
+
+async function loadInventoryFromDatabase() {
+  try {
+    const response = await fetch("/api/inventory", {
+      headers: {
+        "Authorization": "Bearer " + sessionStorage.getItem("safeplate_token")
+      }
+    });
+
+    const result = await response.json();
+
+    if (!response.ok) {
+      throw new Error(result.message || "Failed to load inventory.");
+    }
+
+    appState.inventory = result.items;
+    
+  } catch (error) {
+    console.error("Load inventory error:", error);
+    alert("Could not load inventory from database.");
+  }
 }
 
 function renderInventory() {
@@ -1017,9 +1127,47 @@ function renderAll() {
   renderAdminPanel();
 }
 
-// Auto-restore active login session on reload
-if (currentUserKey && appState.users[currentUserKey]) {
-  document.getElementById("loginScreen").style.display = "none";
-  document.getElementById("appShell").style.display = "block";
-  initUserSession();
+
+// Restore login session using the backend
+async function restoreLoginSession() {
+  const token = sessionStorage.getItem("safeplate_token");
+
+  if (!token) {
+    currentUserKey = null;
+    sessionStorage.removeItem("safeplate_active_user");
+    return;
+  }
+
+  try {
+    const response = await fetch("/api/me", {
+      headers: {
+        "Authorization": `Bearer ${token}`
+      }
+    });
+
+    const result = await response.json();
+
+    if (!response.ok) {
+      throw new Error(result.message || "Session expired.");
+    }
+
+    activateDatabaseUser(result.user);
+
+    document.getElementById("loginScreen").style.display = "none";
+    document.getElementById("appShell").style.display = "block";
+
+    initUserSession();
+
+  } catch (error) {
+    console.error("Session restoration error:", error);
+
+    currentUserKey = null;
+    sessionStorage.removeItem("safeplate_active_user");
+    sessionStorage.removeItem("safeplate_token");
+
+    document.getElementById("appShell").style.display = "none";
+    document.getElementById("loginScreen").style.display = "flex";
+  }
 }
+
+restoreLoginSession();
