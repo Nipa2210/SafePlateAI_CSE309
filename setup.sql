@@ -1,0 +1,47 @@
+CREATE TABLE IF NOT EXISTS kitchen_groups (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  group_name VARCHAR(150) NOT NULL,
+  invite_code VARCHAR(50) NOT NULL UNIQUE,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS users (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  full_name VARCHAR(150) NOT NULL,
+  username VARCHAR(100) NOT NULL UNIQUE,
+  password_hash VARCHAR(255) NOT NULL,
+  role VARCHAR(50) DEFAULT 'member',
+  living_setup VARCHAR(150) DEFAULT 'Personal',
+  allergy_alert VARCHAR(255) DEFAULT 'None',
+  group_id INT NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  FOREIGN KEY (group_id) REFERENCES kitchen_groups(id) ON DELETE SET NULL
+);
+
+CREATE TABLE IF NOT EXISTS inventory (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  user_id INT NOT NULL,
+  group_id INT NOT NULL,
+  item_name VARCHAR(150) NOT NULL,
+  quantity VARCHAR(50) DEFAULT '1 pack',
+  days_left INT DEFAULT 5,
+  is_shared TINYINT(1) DEFAULT 0,
+  status VARCHAR(50) DEFAULT 'private',
+  claimed_by INT NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+  FOREIGN KEY (group_id) REFERENCES kitchen_groups(id) ON DELETE CASCADE,
+  FOREIGN KEY (claimed_by) REFERENCES users(id) ON DELETE SET NULL
+);
+
+CREATE TABLE IF NOT EXISTS shopping_list (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  group_id INT NOT NULL,
+  user_id INT NOT NULL,
+  item_name VARCHAR(150) NOT NULL,
+  estimated_price DECIMAL(10,2) DEFAULT 0.00,
+  is_bought TINYINT(1) DEFAULT 0,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  FOREIGN KEY (group_id) REFERENCES kitchen_groups(id) ON DELETE CASCADE,
+  FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+);
