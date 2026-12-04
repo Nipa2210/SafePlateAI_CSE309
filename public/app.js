@@ -125,6 +125,11 @@ document.getElementById("loginForm").addEventListener("submit", async (e) => {
 
     initUserSession();
 
+    // Load inventory items from MySQL
+    await loadInventoryFromDatabase();
+    // Display the updated inventory
+    renderAll();
+
   } catch (error) {
     console.error("Login error:", error);
     errEl.textContent = "Unable to connect to the server.";
@@ -178,6 +183,11 @@ document.getElementById("registerForm").addEventListener("submit", async (e) => 
     document.getElementById("appShell").style.display = "block";
 
     initUserSession();
+
+    // Load inventory items from MySQL
+    await loadInventoryFromDatabase();
+    // Display the updated inventory
+    renderAll();
 
     alert(`Welcome to SafePlate AI, ${result.user.name}! Your account is ready.`);
 
@@ -1173,11 +1183,18 @@ async function restoreLoginSession() {
     }
 
     activateDatabaseUser(result.user);
-
+    
     document.getElementById("loginScreen").style.display = "none";
     document.getElementById("appShell").style.display = "block";
 
     initUserSession();
+
+    // Load inventory from MySQL
+    await loadInventoryFromDatabase();
+
+    // Refresh the dashboard with database inventory
+    renderAll();
+
 
   } catch (error) {
     console.error("Session restoration error:", error);
