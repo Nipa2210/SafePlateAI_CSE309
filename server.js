@@ -484,6 +484,55 @@ app.patch("/api/inventory/:id/unshare", authenticate, async (req, res) => {
   }
 });
 
+// Claim an available surplus item
+app.patch("/api/inventory/:id/claim", authenticate, async (req, res) => {
+  try {
+    const [result] = await db.execute(
+      `UPDATE inventory
+       SET status = 'claimed', claimed_by = ?
+       WHERE id = ? AND group_id = ? AND status = 'available'`,
+      [req.user.id, req.params.id, req.user.group_id]
+    );
+
+    if (result.affectedRows === 0) {
+      return res.status(400).json({
+        success: false,
+        message: "This item is no longer available to claim."
+      });
+    }
+
+    res.json({ success: true, message: "Item claimed successfully." });
+  } catch (error) {
+    console.error("Claim inventory error:", error);
+    res.status(500).json({ success: false, message: "Could not claim item." });
+  }
+});
+
+
+// Release a claimed item
+app.patch("/api/inventory/:id/release", authenticate, async (req, res) => {
+  try {
+    const [result] = await db.execute(
+      `UPDATE inventory
+       SET status = 'available', claimed_by = NULL
+       WHERE id = ? AND group_id = ? AND status = 'claimed'
+       AND (claimed_by = ? OR user_id = ?)`,
+      [req.params.id, req.user.group_id, req.user.id, req.user.id]
+    );
+
+    if (result.affectedRows === 0) {
+      return res.status(400).json({
+        success: false,
+        message: "You cannot release this item."
+      });
+    }
+
+    res.json({ success: true, message: "Item released successfully." });
+  } catch (error) {
+    console.error("Release inventory error:", error);
+    res.status(500).json({ success: false, message: "Could not release item." });
+  }
+});
 
 // Start server
 app.listen(PORT, () => {

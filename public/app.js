@@ -357,25 +357,43 @@ async function updateInventoryStatus(id, action) {
 }
 
 
-function claimSurplusItem(id) {
-  const user = appState.users[currentUserKey];
-  const item = appState.inventory.find(i => i.id === id);
-  if (item && item.status === "available") {
-    item.status = "claimed";
-    item.claimedBy = user.name;
+// Send claim/release requests to the MySQL database
+async function updateClaimStatus(id, action) {
+  try {
+    const response = await fetch(`/api/inventory/${id}/${action}`, {
+      method: "PATCH",
+      headers: {
+        "Authorization": "Bearer " + sessionStorage.getItem("safeplate_token")
+      }
+    });
+
+    const result = await response.json();
+
+    if (!response.ok) {
+      alert(result.message || "Could not update item status.");
+      return;
+    }
+
+    // Reload inventory from MySQL
+    await loadInventoryFromDatabase();
+    renderAll();
+
+  } catch (error) {
+    console.error("Inventory claim/release error:", error);
+    alert("Could not connect to the server.");
   }
-  saveState();
-  renderAll();
 }
 
+
+// Claim a surplus item
+function claimSurplusItem(id) {
+  updateClaimStatus(id, "claim");
+}
+
+
+// Release a claimed item
 function cancelOrReleaseClaim(id) {
-  const item = appState.inventory.find(i => i.id === id);
-  if (item && item.status === "claimed") {
-    item.status = "available";
-    item.claimedBy = null;
-  }
-  saveState();
-  renderAll();
+  updateClaimStatus(id, "release");
 }
 
 function markItemTaken(id) {
