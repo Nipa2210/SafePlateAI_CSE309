@@ -432,6 +432,59 @@ app.post("/api/inventory", authenticate, async (req, res) => {
   }
 });
 
+app.patch("/api/inventory/:id/share", authenticate, async (req, res) => {
+  try {
+    const { id } = req.params;
+
+    const [result] = await db.execute(
+      `UPDATE inventory
+       SET status = 'available', is_shared = 1
+       WHERE id = ? AND user_id = ? AND status = 'private'`,
+      [id, req.user.id]
+    );
+
+    if (result.affectedRows === 0) {
+      return res.status(404).json({
+        success: false,
+        message: "Item not found or cannot be shared."
+      });
+    }
+
+    res.json({ success: true, message: "Item shared successfully." });
+
+  } catch (error) {
+    console.error("Share inventory error:", error.message);
+    res.status(500).json({ success: false, message: "Could not share item." });
+  }
+});
+
+app.patch("/api/inventory/:id/unshare", authenticate, async (req, res) => {
+  try {
+    const { id } = req.params;
+
+    const [result] = await db.execute(
+      `UPDATE inventory
+       SET status = 'private', is_shared = 0, claimed_by = NULL
+       WHERE id = ? AND user_id = ? AND status = 'available'`,
+      [id, req.user.id]
+    );
+
+    if (result.affectedRows === 0) {
+      return res.status(404).json({
+        success: false,
+        message: "Item not found or cannot be unshared."
+      });
+    }
+
+    res.json({ success: true, message: "Item unshared successfully." });
+
+  } catch (error) {
+    console.error("Unshare inventory error:", error.message);
+    res.status(500).json({ success: false, message: "Could not unshare item." });
+  }
+});
+
+
 // Start server
 app.listen(PORT, () => {
     console.log(`SafePlate AI server running at http://localhost:${PORT}`);
