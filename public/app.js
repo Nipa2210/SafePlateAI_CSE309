@@ -1344,11 +1344,35 @@ function adminDeleteUser(key) {
   renderAll();
 }
 
-function adminDeleteGroup(code) {
-  if (!confirm(`Delete kitchen circle ${code}?`)) return;
-  appState.groups = appState.groups.filter(g => g.code !== code);
-  saveState();
-  renderAll();
+async function adminDeleteGroup(code) {
+    const group = appState.groups.find(g => g.code === code);
+
+    if (!group) return;
+
+    if (!confirm(`Delete ${group.name}?`)) return;
+
+    try {
+        const response = await fetch(`/api/groups/${group.id}`, {
+            method: "DELETE",
+            headers: {
+                Authorization: `Bearer ${sessionStorage.getItem("safeplate_token")}`
+            }
+        });
+
+        const result = await response.json();
+
+        if (!response.ok) {
+            throw new Error(result.message);
+        }
+
+        await loadGroupsFromDatabase();
+        renderAll();
+
+        alert("Kitchen group deleted successfully!");
+
+    } catch (error) {
+        alert(error.message);
+    }
 }
 
 document.getElementById("adminAddUserForm").addEventListener("submit", (e) => {
@@ -1483,3 +1507,6 @@ function renderMemberAdvisories() {
 }
 
 renderMemberAdvisories();
+function renderAdvisories() {
+    renderMemberAdvisories();
+}
