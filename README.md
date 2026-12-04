@@ -38,3 +38,5 @@
    ```bash
    git clone [https://github.com/Nipa2210/SafePlateAI_CSE309.git](https://github.com/Nipa2210/SafePlateAI_CSE309.git)
    cd SafePlateAI_CSE309
+---
+*Developed as part of CSE309 Web Application & Database Project.*
