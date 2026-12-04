@@ -1351,3 +1351,45 @@ async function restoreLoginSession() {
 }
 
 restoreLoginSession();
+
+// --- DEFAULT VERIFIED FOOD SAFETY ADVISORIES ---
+function renderMemberAdvisories() {
+  const container = document.getElementById("memberAdvisoriesList");
+  if (!container) return;
+
+  const defaultAdvisories = [
+    {
+      title: "Hidden Dairy & Whey Warning",
+      category: "Allergen Safety",
+      note: "Always inspect bakery biscuits and crackers for milk solids or whey powder before sharing in group kitchens.",
+      author: "Dr. Rahman (Clinical Nutritionist)"
+    },
+    {
+      title: "High Sugar Intake Guideline",
+      category: "Metabolic Health",
+      note: "Packaged foods exceeding 15g sugar per 100g are marked Grade C. Prefer fresh fruits or nuts for daily snacks.",
+      author: "Dr. Rahman (Clinical Nutritionist)"
+    },
+    {
+      title: "24-Hour Fridge Expiry Rule",
+      category: "Food Hygiene",
+      note: "Leafy greens (Spinach) and open milk cartons marked 'Use First' must be cooked or shared within 24 hours.",
+      author: "Dr. Rahman (Clinical Nutritionist)"
+    }
+  ];
+
+  const list = (appState.advisories && appState.advisories.length > 0) ? appState.advisories : defaultAdvisories;
+
+  container.innerHTML = list.map(adv => `
+    <div class="item-row" style="flex-direction:column;align-items:flex-start;gap:4px;">
+      <div style="display:flex;justify-content:space-between;width:100%;align-items:center;">
+        <strong>?? ${adv.title}</strong>
+        <span class="badge badge-verified">${adv.category || "Verified"}</span>
+      </div>
+      <p style="font-size:0.85rem;color:#334155;">${adv.note || adv.message}</p>
+      <small style="color:#64748b;">Issued by: ${adv.author || "Clinical Nutritionist"}</small>
+    </div>
+  `).join("");
+}
+
+renderMemberAdvisories();
