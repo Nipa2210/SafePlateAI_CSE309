@@ -312,19 +312,40 @@ document.getElementById("addInventoryForm").addEventListener("submit", async (e)
 });
 
 
-function shareMyItem(id) {
-  const item = appState.inventory.find(i => i.id === id);
-  if (item) item.status = "available";
-  saveState();
-  renderAll();
+
+async function shareMyItem(id) {
+  await updateInventoryStatus(id, "share");
 }
 
-function unshareMyItem(id) {
-  const item = appState.inventory.find(i => i.id === id);
-  if (item) { item.status = "private"; item.claimedBy = null; }
-  saveState();
-  renderAll();
+async function unshareMyItem(id) {
+  await updateInventoryStatus(id, "unshare");
 }
+
+async function updateInventoryStatus(id, action) {
+  try {
+    const response = await fetch(`/api/inventory/${id}/${action}`, {
+      method: "PATCH",
+      headers: {
+        "Authorization": "Bearer " + sessionStorage.getItem("safeplate_token")
+      }
+    });
+
+    const result = await response.json();
+
+    if (!response.ok) {
+      alert(result.message || "Could not update item.");
+      return;
+    }
+
+    await loadInventoryFromDatabase();
+    renderAll();
+
+  } catch (error) {
+    console.error("Inventory update error:", error);
+    alert("Could not connect to the server.");
+  }
+}
+
 
 function claimSurplusItem(id) {
   const user = appState.users[currentUserKey];
