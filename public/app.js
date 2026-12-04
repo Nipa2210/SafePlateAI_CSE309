@@ -128,6 +128,7 @@ document.getElementById("loginForm").addEventListener("submit", async (e) => {
     // Load inventory items from MySQL
     await loadInventoryFromDatabase();
     await loadShoppingFromDatabase();
+    await loadGroupsFromDatabase();
     // Display the updated inventory
     renderAll();
 
@@ -187,6 +188,8 @@ document.getElementById("registerForm").addEventListener("submit", async (e) => 
 
     // Load inventory items from MySQL
     await loadInventoryFromDatabase();
+    await loadShoppingFromDatabase();
+    await loadGroupsFromDatabase();
     // Display the updated inventory
     renderAll();
 
@@ -844,7 +847,6 @@ function renderMealPlans() {
 }
 
 // --- 3. LABEL SCANNER & ADVISORIES ---
-// --- 3. LABEL SCANNER & ADVISORIES ---
 function fillLabelPreset(name, sugar, salt, allergens) {
   document.getElementById("prodName").value = name;
   document.getElementById("prodSugar").value = sugar;
@@ -888,10 +890,6 @@ document.getElementById("labelCheckForm").addEventListener("submit", (e) => {
   `;
 });
 
-
-
-
-          
 
 // --- 4. GROUP SHOPPING ---
 // Add shopping item to MySQL
@@ -1043,37 +1041,128 @@ async function loadShoppingFromDatabase() {
   }
 }
 
-// --- 5. PROFILE & GROUP CREATION ---
-function createNewGroup() {
-  const user = appState.users[currentUserKey];
-  const name = document.getElementById("newGroupName").value.trim();
-  const type = document.getElementById("newGroupType").value;
-  if (!name) return alert("Enter a group name first.");
+// Load kitchen groups from MySQL
+async function loadGroupsFromDatabase() {
+    try {
+        const response = await fetch("/api/groups", {
+            headers: {
+                Authorization: `Bearer ${sessionStorage.getItem("safeplate_token")}`
+            }
+        });
 
-  const code = "SP-" + Math.floor(1000 + Math.random() * 9000);
-  appState.groups.push({ code, name, type });
+        const result = await response.json();
 
-  user.group = name;
-  user.livingType = type;
-  saveState();
-  initUserSession();
-  alert(`Group "${name}" created! Share Invite Code: ${code}`);
+        if (!response.ok) {
+            throw new Error(result.message);
+        }
+
+        appState.groups = result.groups.map(group => ({
+            id: group.id,
+            code: group.invite_code,
+            name: group.group_name,
+            type: group.group_type,
+            memberCount: Number(group.member_count)
+        }));
+
+        saveState();
+
+    } catch (error) {
+        console.error("Load groups error:", error);
+    }
 }
 
-function joinExistingGroup() {
-  const user = appState.users[currentUserKey];
-  const codeInput = document.getElementById("joinGroupCode").value.trim().toUpperCase();
-  const found = appState.groups.find(g => g.code === codeInput);
+// --- 5. PROFILE & GROUP CREATION ---
+async function createNewGroup() {
+    const name = document.getElementById("newGroupName").value.trim();
+    const type = document.getElementById("newGroupType").value;
 
-  if (!found) {
-    return alert("Invalid Invite Code. Try SP-304H, SP-992F, or SP-410B.");
-  }
+    if (!name || !type) {
+        alert("Please enter group name and type.");
+        return;
+    }
 
-  user.group = found.name;
-  user.livingType = found.type;
-  saveState();
-  initUserSession();
-  alert(`Joined "${found.name}" (${found.type})!`);
+    try {
+        const response = await fetch("/api/groups", {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json",
+                Authorization: `Bearer ${sessionStorage.getItem("safeplate_token")}`
+            },
+            body: JSON.stringify({
+                groupName: name,
+                groupType: type
+            })
+        });
+
+        const result = await response.json();
+
+        if (!response.ok) {
+            throw new Error(result.message);
+        }
+
+        const user = appState.users[currentUserKey];
+
+        user.groupId = result.group.id;
+        user.group = result.group.group_name;
+        user.livingType = result.group.group_type;
+
+        saveState();
+
+        await loadGroupsFromDatabase();
+        await loadInventoryFromDatabase();
+        await loadShoppingFromDatabase();
+
+        renderAll();
+
+        alert("Kitchen group created successfully! Invite code: " + result.group.invite_code);
+
+    } catch (error) {
+        alert(error.message);
+    }
+}
+async function joinExistingGroup() {
+    const code = document.getElementById("joinGroupCode").value.trim();
+
+    if (!code) {
+        alert("Please enter an invitation code.");
+        return;
+    }
+
+    try {
+        const response = await fetch("/api/groups/join", {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json",
+                Authorization: `Bearer ${sessionStorage.getItem("safeplate_token")}`
+            },
+            body: JSON.stringify({ inviteCode: code })
+        });
+
+        const result = await response.json();
+
+        if (!response.ok) {
+            throw new Error(result.message);
+        }
+
+        const user = appState.users[currentUserKey];
+
+        user.groupId = result.group.id;
+        user.group = result.group.group_name;
+        user.livingType = result.group.group_type;
+
+        saveState();
+
+        await loadGroupsFromDatabase();
+        await loadInventoryFromDatabase();
+        await loadShoppingFromDatabase();
+
+        renderAll();
+
+        alert("Joined kitchen group successfully!");
+
+    } catch (error) {
+        alert(error.message);
+    }
 }
 
 function renderProfileSettings() {
@@ -1333,6 +1422,7 @@ async function restoreLoginSession() {
     // Load inventory from MySQL
     await loadInventoryFromDatabase();
     await loadShoppingFromDatabase();
+    await loadGroupsFromDatabase();
 
     // Refresh the dashboard with database inventory
     renderAll();

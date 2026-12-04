@@ -761,6 +761,201 @@ app.patch("/api/shopping/:id/bought", authenticate, async (req, res) => {
   }
 });
 
+// ==========================================
+// KITCHEN GROUP API
+// ==========================================
+
+// Get all kitchen groups (Admin)
+app.get("/api/groups", authenticate, async (req, res) => {
+    try {
+        if (req.user.role !== "admin") {
+            return res.status(403).json({
+                success: false,
+                message: "Admin access required."
+            });
+        }
+
+        const [groups] = await db.execute(
+            `SELECT g.id, g.group_name, g.invite_code,
+                    COUNT(u.id) AS member_count
+             FROM kitchen_groups g
+             LEFT JOIN users u ON g.id = u.group_id
+             GROUP BY g.id
+             ORDER BY g.id DESC`
+        );
+
+        res.json({ success: true, groups });
+
+    } catch (error) {
+        console.error("Load groups error:", error);
+        res.status(500).json({
+            success: false,
+            message: "Could not load groups."
+        });
+    }
+});
+
+// Create a new kitchen group
+app.post("/api/groups", authenticate, async (req, res) => {
+    const connection = await db.getConnection();
+
+    try {
+        const groupName = String(req.body.groupName || "").trim();
+        const groupType = String(req.body.groupType || "").trim();
+
+        if (!groupName || !groupType) {
+            return res.status(400).json({
+                success: false,
+                message: "Enter group name and type."
+            });
+        }
+
+        await connection.beginTransaction();
+
+        const inviteCode =
+            "SP-" + crypto.randomBytes(4).toString("hex").toUpperCase();
+
+        const [result] = await connection.execute(
+            `INSERT INTO kitchen_groups
+             (group_name, group_type, invite_code)
+             VALUES (?, ?, ?)`,
+            [groupName, groupType, inviteCode]
+        );
+
+        await connection.execute(
+            "UPDATE users SET group_id = ?, living_setup = ? WHERE id = ?",
+            [result.insertId, groupType, req.user.id]
+        );
+
+        await connection.commit();
+
+        res.status(201).json({
+            success: true,
+            message: "Kitchen group created successfully.",
+            group: {
+                id: result.insertId,
+                group_name: groupName,
+                group_type: groupType,
+                invite_code: inviteCode
+            }
+        });
+
+    } catch (error) {
+        await connection.rollback();
+        console.error("Create group error:", error);
+
+        res.status(500).json({
+            success: false,
+            message: "Could not create kitchen group."
+        });
+
+    } finally {
+        connection.release();
+    }
+});
+
+// Join an existing kitchen group
+app.post("/api/groups/join", authenticate, async (req, res) => {
+    try {
+        const inviteCode = String(req.body.inviteCode || "")
+            .trim().toUpperCase();
+
+        if (!inviteCode) {
+            return res.status(400).json({
+                success: false,
+                message: "Enter an invitation code."
+            });
+        }
+
+        const [groups] = await db.execute(
+            `SELECT id, group_name, group_type, invite_code
+             FROM kitchen_groups
+             WHERE invite_code = ?`,
+            [inviteCode]
+        );
+
+        if (groups.length === 0) {
+            return res.status(404).json({
+                success: false,
+                message: "Invalid invitation code."
+            });
+        }
+
+        const group = groups[0];
+
+        await db.execute(
+            `UPDATE users
+             SET group_id = ?, living_setup = ?
+             WHERE id = ?`,
+            [group.id, group.group_type, req.user.id]
+        );
+
+        res.json({
+            success: true,
+            message: "Joined kitchen group successfully.",
+            group
+        });
+
+    } catch (error) {
+        console.error("Join group error:", error);
+
+        res.status(500).json({
+            success: false,
+            message: "Could not join kitchen group."
+        });
+    }
+});
+
+// Delete an empty kitchen group (Admin)
+app.delete("/api/groups/:id", authenticate, async (req, res) => {
+    try {
+        if (req.user.role !== "admin") {
+            return res.status(403).json({
+                success: false,
+                message: "Admin access required."
+            });
+        }
+
+        const groupId = req.params.id;
+
+        const [members] = await db.execute(
+            "SELECT COUNT(*) AS total FROM users WHERE group_id = ?",
+            [groupId]
+        );
+
+        if (members[0].total > 0) {
+            return res.status(400).json({
+                success: false,
+                message: "Cannot delete a group that has members."
+            });
+        }
+
+        const [result] = await db.execute(
+            "DELETE FROM kitchen_groups WHERE id = ?",
+            [groupId]
+        );
+
+        if (result.affectedRows === 0) {
+            return res.status(404).json({
+                success: false,
+                message: "Group not found."
+            });
+        }
+
+        res.json({
+            success: true,
+            message: "Kitchen group deleted successfully."
+        });
+
+    } catch (error) {
+        console.error("Delete group error:", error);
+        res.status(500).json({
+            success: false,
+            message: "Could not delete kitchen group."
+        });
+    }
+});
+
 // Start server
 app.listen(PORT, () => {
     console.log(`SafePlate AI server running at http://localhost:${PORT}`);
