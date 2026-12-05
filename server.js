@@ -765,24 +765,59 @@ app.patch("/api/shopping/:id/bought", authenticate, async (req, res) => {
 
 // Get all kitchen groups (Admin)
 // Get kitchen groups
+
 app.get("/api/groups", authenticate, async (req, res) => {
     try {
+        // Fetch all kitchen groups
         const [groups] = await db.execute(
-            `SELECT g.id, g.group_name, g.group_type,
-                    CASE
-                        WHEN ? = 'admin' OR g.id = ?
-                        THEN g.invite_code
-                        ELSE NULL
-                    END AS invite_code,
-                    COUNT(u.id) AS member_count
+            `SELECT
+                g.id,
+                g.group_name,
+                g.group_type,
+                CASE
+                    WHEN ? = 'admin' OR g.id = ?
+                    THEN g.invite_code
+                    ELSE NULL
+                END AS invite_code,
+                COUNT(u.id) AS member_count
              FROM kitchen_groups g
              LEFT JOIN users u ON g.id = u.group_id
-             GROUP BY g.id
-             ORDER BY g.id DESC`,
+             GROUP BY g.id, g.group_name, g.group_type, g.invite_code
+             ORDER BY g.id ASC`,
             [req.user.role, req.user.group_id]
         );
 
-        res.json({ success: true, groups });
+        // Fetch all group members
+        const [members] = await db.execute(
+            `SELECT id, full_name, username, group_id
+             FROM users
+             WHERE group_id IS NOT NULL
+             ORDER BY id ASC`
+        );
+
+        // Attach members to their respective groups
+        const formattedGroups = groups.map(group => {
+            const groupMembers = members
+                .filter(member =>
+                    Number(member.group_id) === Number(group.id)
+                )
+                .map(member => ({
+                    id: member.id,
+                    full_name: member.full_name,
+                    username: member.username
+                }));
+
+            return {
+                ...group,
+                member_count: Number(group.member_count),
+                members: groupMembers
+            };
+        });
+
+        res.json({
+            success: true,
+            groups: formattedGroups
+        });
 
     } catch (error) {
         console.error("Load groups error:", error);
@@ -792,6 +827,7 @@ app.get("/api/groups", authenticate, async (req, res) => {
         });
     }
 });
+
 
 // Create a new kitchen group
 app.post("/api/groups", authenticate, async (req, res) => {
@@ -993,6 +1029,43 @@ app.delete("/api/groups/:id", authenticate, async (req, res) => {
         });
     }
 });
+
+
+// Get all registered users for Admin Panel
+app.get("/api/admin/users", authenticate, async (req, res) => {
+    try {
+        if (req.user.role !== "admin") {
+            return res.status(403).json({
+                success: false,
+                message: "Admin access required."
+            });
+        }
+
+        const [users] = await db.execute(
+            `SELECT
+                u.id,
+                u.full_name,
+                u.username,
+                u.role,
+                u.group_id,
+                u.living_setup,
+                g.group_name
+             FROM users u
+             LEFT JOIN kitchen_groups g ON u.group_id = g.id
+             ORDER BY u.id ASC`
+        );
+
+        res.json({ success: true, users });
+
+    } catch (error) {
+        console.error("Load admin users error:", error);
+        res.status(500).json({
+            success: false,
+            message: "Could not load registered users."
+        });
+    }
+});
+
 
 // Start server
 app.listen(PORT, () => {

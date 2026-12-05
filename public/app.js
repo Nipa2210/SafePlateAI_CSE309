@@ -129,6 +129,10 @@ document.getElementById("loginForm").addEventListener("submit", async (e) => {
     await loadInventoryFromDatabase();
     await loadShoppingFromDatabase();
     await loadGroupsFromDatabase();
+
+    if (appState.users[currentUserKey]?.roleType === "admin") {
+    await loadAdminUsersFromDatabase();
+}
     // Display the updated inventory
     renderAll();
 
@@ -1042,6 +1046,7 @@ async function loadShoppingFromDatabase() {
 }
 
 // Load kitchen groups from MySQL
+
 async function loadGroupsFromDatabase() {
     try {
         const response = await fetch("/api/groups", {
@@ -1053,7 +1058,7 @@ async function loadGroupsFromDatabase() {
         const result = await response.json();
 
         if (!response.ok) {
-            throw new Error(result.message);
+            throw new Error(result.message || "Failed to load groups.");
         }
 
         appState.groups = result.groups.map(group => ({
@@ -1061,7 +1066,12 @@ async function loadGroupsFromDatabase() {
             code: group.invite_code,
             name: group.group_name,
             type: group.group_type,
-            memberCount: Number(group.member_count)
+            memberCount: Number(group.member_count),
+            members: Array.isArray(group.members)
+                ? group.members.filter(Boolean)
+                : typeof group.members === "string"
+                    ? JSON.parse(group.members).filter(Boolean)
+                    : []
         }));
 
         saveState();
@@ -1070,6 +1080,30 @@ async function loadGroupsFromDatabase() {
         console.error("Load groups error:", error);
     }
 }
+
+// Load actual registered users from MySQL
+async function loadAdminUsersFromDatabase() {
+    try {
+        const response = await fetch("/api/admin/users", {
+            headers: {
+                Authorization: `Bearer ${sessionStorage.getItem("safeplate_token")}`
+            }
+        });
+
+        const result = await response.json();
+
+        if (!response.ok) {
+            throw new Error(result.message);
+        }
+
+        appState.adminUsers = result.users;
+
+    } catch (error) {
+        console.error("Load admin users error:", error);
+    }
+}
+
+
 
 // --- 5. PROFILE & GROUP CREATION ---
 async function createNewGroup() {
@@ -1308,108 +1342,58 @@ function renderDashboard() {
 }
 
 // --- 7. ADMIN PANEL ---
+
+
 function renderAdminPanel() {
-  const usersBox = document.getElementById("adminUsersList");
-  const groupsBox = document.getElementById("adminGroupsList");
-  if (!usersBox || !groupsBox) return;
+    const usersBox = document.getElementById("adminUsersList");
+    const groupsBox = document.getElementById("adminGroupsList");
 
-  usersBox.innerHTML = Object.entries(appState.users).map(([key, u]) => `
+    if (!usersBox || !groupsBox) return;
+
+    // Registered users from MySQL
+    const users = appState.adminUsers || [];
+
+    usersBox.innerHTML = users.map(u => `
+        <div class="item-row">
+            <div>
+                <strong>${u.full_name}</strong>
+                <small style="color:#6b7280;">(@${u.username})</small><br/>
+                <span class="badge badge-ok">${(u.role || "member").toUpperCase()}</span>
+                <small style="color:#4b5563;">
+                    ${u.group_name || "No Group"}
+                </small>
+            </div>
+            ${Number(u.id) === Number(appState.users[currentUserKey]?.id)
+                ? `<small style="color:#6b7280;">(You)</small>`
+                : ""}
+        </div>
+    `).join("");
+
+    // Kitchen circles from MySQL
+    const groups = Array.isArray(appState.groups) ? appState.groups : [];
+
+groupsBox.innerHTML = groups.map(g => `
     <div class="item-row">
-      <div>
-        <strong>${u.name}</strong> <small style="color:#6b7280;">(@${u.username})</small><br/>
-        <span class="badge badge-ok">${u.roleType.toUpperCase()}</span>
-        <small style="color:#4b5563;">${u.group}</small>
-      </div>
-      ${key !== currentUserKey
-        ? `<button type="button" class="btn-small btn-danger" onclick="adminDeleteUser('${key}')">Remove</button>`
-        : `<small style="color:#6b7280;">(You)</small>`}
+        <div>
+            <strong>${g.name || "Unnamed Group"}</strong> (${g.type || "N/A"})<br/>
+            <small style="color:#4b5563;">
+                Invite Code: <strong>${g.code || "Hidden"}</strong>
+            </small><br/>
+            <small style="color:#4b5563;">
+                Members (${g.memberCount || 0}):
+                ${(Array.isArray(g.members) ? g.members : [])
+                    .map(m => typeof m === "string"
+                        ? m
+                        : m.full_name || m.username || "Unknown")
+                    .join(", ") || "No members"}
+            </small>
+        </div>
+        <button type="button" class="btn-small btn-danger"
+            onclick="adminDeleteGroup('${g.code}')">
+            Delete
+        </button>
     </div>
-  `).join("");
-
-  groupsBox.innerHTML = appState.groups.map(g => `
-    <div class="item-row">
-      <div>
-        <strong>${g.name}</strong> (${g.type})<br/>
-        <small style="color:#4b5563;">Invite Code: <strong>${g.code}</strong></small>
-      </div>
-      <button type="button" class="btn-small btn-danger" onclick="adminDeleteGroup('${g.code}')">Delete</button>
-    </div>
-  `).join("");
-}
-
-function adminDeleteUser(key) {
-  if (!confirm(`Remove user "${appState.users[key].name}"?`)) return;
-  delete appState.users[key];
-  saveState();
-  renderAll();
-}
-
-async function adminDeleteGroup(code) {
-    const group = appState.groups.find(g => g.code === code);
-
-    if (!group) return;
-
-    if (!confirm(`Delete ${group.name}?`)) return;
-
-    try {
-        const response = await fetch(`/api/groups/${group.id}`, {
-            method: "DELETE",
-            headers: {
-                Authorization: `Bearer ${sessionStorage.getItem("safeplate_token")}`
-            }
-        });
-
-        const result = await response.json();
-
-        if (!response.ok) {
-            throw new Error(result.message);
-        }
-
-        await loadGroupsFromDatabase();
-        renderAll();
-
-        alert("Kitchen group deleted successfully!");
-
-    } catch (error) {
-        alert(error.message);
-    }
-}
-
-document.getElementById("adminAddUserForm").addEventListener("submit", (e) => {
-  e.preventDefault();
-  const name = document.getElementById("newUName").value.trim();
-  const username = document.getElementById("newUUsername").value.trim().toLowerCase();
-  const password = document.getElementById("newUPassword").value;
-  const roleType = document.getElementById("newURole").value;
-
-  const newKey = "user_" + Date.now();
-  appState.users[newKey] = {
-    name,
-    username,
-    password,
-    roleType,
-    group: roleType === "member" ? "Hall-2 Room 304" : "Platform Wide",
-    livingType: roleType === "member" ? "Hostel / Shared Flat" : roleType,
-    allergy: "None",
-    specialty: roleType === "nutritionist" ? "General Nutrition" : "",
-    licenseId: roleType === "nutritionist" ? "BD-NUT-" + Math.floor(100 + Math.random() * 900) : ""
-  };
-
-  saveState();
-  e.target.reset();
-  renderAll();
-  alert(`Account created! Login with username "${username}" and your chosen password.`);
-});
-
-function renderAll() {
-  if (!currentUserKey) return;
-  renderDashboard();
-  renderInventory();
-  renderMealPlans();
-  renderAdvisories();
-  renderShopping();
-  renderProfileSettings();
-  renderAdminPanel();
+`).join("");
 }
 
 
@@ -1447,6 +1431,10 @@ async function restoreLoginSession() {
     await loadInventoryFromDatabase();
     await loadShoppingFromDatabase();
     await loadGroupsFromDatabase();
+
+    if (appState.users[currentUserKey]?.roleType === "admin") {
+    await loadAdminUsersFromDatabase();
+}
 
     // Refresh the dashboard with database inventory
     renderAll();
@@ -1511,4 +1499,35 @@ function renderMemberAdvisories() {
 renderMemberAdvisories();
 function renderAdvisories() {
     renderMemberAdvisories();
+}
+
+// Render all sections based on the logged-in user's role
+function renderAll() {
+    const user = appState.users[currentUserKey];
+
+    if (!user) return;
+
+    // Render dashboard for every role
+    renderDashboard();
+
+    // Render common sections
+    renderMealPlans();
+    renderAdvisories();
+
+    // Member-specific sections
+    if (user.roleType === "member") {
+        renderInventory();
+        renderShopping();
+        renderProfileSettings();
+    }
+
+    // Nutritionist-specific section
+    if (user.roleType === "nutritionist") {
+        renderProfileSettings();
+    }
+
+    // Admin-specific section
+    if (user.roleType === "admin") {
+        renderAdminPanel();
+    }
 }
