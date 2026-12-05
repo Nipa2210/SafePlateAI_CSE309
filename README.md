@@ -40,3 +40,5 @@
    cd SafePlateAI_CSE309
 ---
 *Developed as part of CSE309 Web Application & Database Project.*
+
+- **Contributor:** Nupur (nupurmita2411)
